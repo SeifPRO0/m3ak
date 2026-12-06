@@ -1,0 +1,167 @@
+{
+  "num_classes": 27,
+  "classes": [
+    {
+      "index": 0,
+      "id": "0080",
+      "name_ar": "وجه",
+      "name_en": "Face"
+    },
+    {
+      "index": 1,
+      "id": "0088",
+      "name_ar": "قلب",
+      "name_en": "heart"
+    },
+    {
+      "index": 2,
+      "id": "0089",
+      "name_ar": "حواس خمس",
+      "name_en": "five senses"
+    },
+    {
+      "index": 3,
+      "id": "0092",
+      "name_ar": "مستشفى",
+      "name_en": "hospital"
+    },
+    {
+      "index": 4,
+      "id": "0100",
+      "name_ar": "صيدلية",
+      "name_en": "pharmacy"
+    },
+    {
+      "index": 5,
+      "id": "0113",
+      "name_ar": "زكام",
+      "name_en": "cold"
+    },
+    {
+      "index": 6,
+      "id": "0115",
+      "name_ar": "صداع",
+      "name_en": "headache"
+    },
+    {
+      "index": 7,
+      "id": "0116",
+      "name_ar": "ألم",
+      "name_en": "pain"
+    },
+    {
+      "index": 8,
+      "id": "0117",
+      "name_ar": "حمى",
+      "name_en": "fever"
+    },
+    {
+      "index": 9,
+      "id": "0120",
+      "name_ar": "مغص",
+      "name_en": "colic"
+    },
+    {
+      "index": 10,
+      "id": "0130",
+      "name_ar": "حساسية",
+      "name_en": "allergy"
+    },
+    {
+      "index": 11,
+      "id": "0131",
+      "name_ar": "حكة / هرش",
+      "name_en": "itch"
+    },
+    {
+      "index": 12,
+      "id": "0132",
+      "name_ar": "دواء",
+      "name_en": "medicine"
+    },
+    {
+      "index": 13,
+      "id": "0134",
+      "name_ar": "مريض / مرض",
+      "name_en": "sick"
+    },
+    {
+      "index": 14,
+      "id": "0150",
+      "name_ar": "إنتشار",
+      "name_en": "spread"
+    },
+    {
+      "index": 15,
+      "id": "0159",
+      "name_ar": "معافى",
+      "name_en": "healthy"
+    },
+    {
+      "index": 16,
+      "id": "0160",
+      "name_ar": "يأكل",
+      "name_en": "eat"
+    },
+    {
+      "index": 17,
+      "id": "0161",
+      "name_ar": "يشرب",
+      "name_en": "drink"
+    },
+    {
+      "index": 18,
+      "id": "0162",
+      "name_ar": "ينام",
+      "name_en": "sleep"
+    },
+    {
+      "index": 19,
+      "id": "0163",
+      "name_ar": "يستيقظ",
+      "name_en": "wake up"
+    },
+    {
+      "index": 20,
+      "id": "0164",
+      "name_ar": "يسمع",
+      "name_en": "hear"
+    },
+    {
+      "index": 21,
+      "id": "0165",
+      "name_ar": "يسكت",
+      "name_en": "silence"
+    },
+    {
+      "index": 22,
+      "id": "0166",
+      "name_ar": "يشم",
+      "name_en": "inhale"
+    },
+    {
+      "index": 23,
+      "id": "0167",
+      "name_ar": "يصعد",
+      "name_en": "rise"
+    },
+    {
+      "index": 24,
+      "id": "0168",
+      "name_ar": "ينزل",
+      "name_en": "descend"
+    },
+    {
+      "index": 25,
+      "id": "0169",
+      "name_ar": "يفتح",
+      "name_en": "open"
+    },
+    {
+      "index": 26,
+      "id": "0170",
+      "name_ar": "يقفل ( يغلق )",
+      "name_en": "close"
+    }
+  ]
+}
