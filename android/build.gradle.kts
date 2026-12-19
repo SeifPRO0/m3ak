@@ -25,6 +25,11 @@ subprojects {
                     sourceCompatibility = JavaVersion.VERSION_11
                     targetCompatibility = JavaVersion.VERSION_11
                 }
+                if (project.name == "onnxruntime") {
+                    val appAndroid = rootProject.findProject(":app")?.extensions?.findByName("android") as? com.android.build.gradle.BaseExtension
+                    val targetCompileSdk = appAndroid?.compileSdkVersion ?: "android-36"
+                    androidExt.compileSdkVersion(targetCompileSdk)
+                }
             }
         }
 
