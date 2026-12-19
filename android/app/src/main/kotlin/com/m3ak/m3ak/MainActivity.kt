@@ -5,11 +5,14 @@ import android.graphics.Matrix
 import android.os.SystemClock
 import android.util.Log
 import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker.HandLandmarkerOptions
+import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
+import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker.PoseLandmarkerOptions
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -20,15 +23,19 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "mediapipe_hand"
     private var handLandmarker: HandLandmarker? = null
+    private var poseLandmarker: PoseLandmarker? = null
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
     private var argbArray: IntArray? = null
-    private var lastTimestampMs = 0L
+    private var lastHandTimestampMs = 0L
+    private var lastPoseTimestampMs = 0L
     private var initError: String? = null
+    private var poseInitError: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
         setupMediaPipe()
+        setupPoseLandmarker()
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -37,6 +44,13 @@ class MainActivity : FlutterActivity() {
                         result.success("READY")
                     } else {
                         result.success(initError ?: "NOT_INITIALIZED")
+                    }
+                }
+                "checkPoseStatus" -> {
+                    if (poseLandmarker != null) {
+                        result.success("READY")
+                    } else {
+                        result.success(poseInitError ?: "NOT_INITIALIZED")
                     }
                 }
                 "detectHand" -> {
@@ -66,6 +80,40 @@ class MainActivity : FlutterActivity() {
                         result.error("INVALID", "No image planes data", null)
                     }
                 }
+                "detectPoseAndHands" -> {
+                    if (handLandmarker == null) {
+                        setupMediaPipe()
+                    }
+                    if (poseLandmarker == null) {
+                        setupPoseLandmarker()
+                    }
+                    if (handLandmarker == null && poseLandmarker == null) {
+                        result.error(
+                            "NOT_INITIALIZED",
+                            initError ?: poseInitError ?: "MediaPipe landmarkers failed to initialize",
+                            null
+                        )
+                        return@setMethodCallHandler
+                    }
+
+                    val planes = call.argument<List<ByteArray>>("planes")
+                    val width = call.argument<Int>("width") ?: 0
+                    val height = call.argument<Int>("height") ?: 0
+                    val isFrontCamera = call.argument<Boolean>("isFrontCamera") ?: true
+
+                    if (planes != null && planes.isNotEmpty() && width > 0 && height > 0) {
+                        backgroundExecutor.execute {
+                            try {
+                                val payload = processPoseAndHands(planes, width, height, isFrontCamera)
+                                runOnUiThread { result.success(payload) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("PROCESS_ERROR", e.message, null) }
+                            }
+                        }
+                    } else {
+                        result.error("INVALID", "No image planes data", null)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -73,9 +121,8 @@ class MainActivity : FlutterActivity() {
 
     private fun setupMediaPipe() {
         try {
-            // Find where hand_landmarker.task exists
-            val modelFile = getOrCopyModelFile()
-            Log.d("HandScanner", "Using model file: ${modelFile.absolutePath} (size: ${modelFile.length()} bytes)")
+            val modelFile = getOrCopyModelFile("hand_landmarker.task")
+            Log.d("HandScanner", "Using hand model file: ${modelFile.absolutePath} (size: ${modelFile.length()} bytes)")
 
             val baseOptions = BaseOptions.builder()
                 .setModelAssetPath(modelFile.absolutePath)
@@ -86,7 +133,7 @@ class MainActivity : FlutterActivity() {
                 .setBaseOptions(baseOptions)
                 .setMinHandDetectionConfidence(0.15f)
                 .setMinTrackingConfidence(0.15f)
-                .setNumHands(2) // Enable detection of up to two hands
+                .setNumHands(2)
                 .setRunningMode(RunningMode.VIDEO)
                 .build()
 
@@ -94,23 +141,50 @@ class MainActivity : FlutterActivity() {
             initError = null
             Log.d("HandScanner", "✅ MediaPipe HandLandmarker Initialized Successfully")
         } catch (e: Exception) {
-            initError = "خطأ تهيئة MediaPipe: ${e.message}"
-            Log.e("HandScanner", "❌ Setup Error: ${e.message}", e)
+            initError = "خطأ تهيئة MediaPipe Hands: ${e.message}"
+            Log.e("HandScanner", "❌ Hand Setup Error: ${e.message}", e)
+        }
+    }
+
+    private fun setupPoseLandmarker() {
+        try {
+            val modelFile = getOrCopyModelFile("pose_landmarker_lite.task")
+            Log.d("PoseScanner", "Using pose model file: ${modelFile.absolutePath} (size: ${modelFile.length()} bytes)")
+
+            val baseOptions = BaseOptions.builder()
+                .setModelAssetPath(modelFile.absolutePath)
+                .setDelegate(Delegate.CPU)
+                .build()
+
+            val options = PoseLandmarkerOptions.builder()
+                .setBaseOptions(baseOptions)
+                .setMinPoseDetectionConfidence(0.5f)
+                .setMinPosePresenceConfidence(0.5f)
+                .setMinTrackingConfidence(0.5f)
+                .setNumPoses(1)
+                .setRunningMode(RunningMode.VIDEO)
+                .build()
+
+            poseLandmarker = PoseLandmarker.createFromOptions(context, options)
+            poseInitError = null
+            Log.d("PoseScanner", "✅ MediaPipe PoseLandmarker Initialized Successfully")
+        } catch (e: Exception) {
+            poseInitError = "خطأ تهيئة MediaPipe Pose: ${e.message}"
+            Log.e("PoseScanner", "❌ Pose Setup Error: ${e.message}", e)
         }
     }
 
     // Ensures the task model file is available as a real file on disk
-    private fun getOrCopyModelFile(): File {
-        val destFile = File(context.filesDir, "hand_landmarker.task")
-        if (destFile.exists() && destFile.length() > 1000000) {
+    private fun getOrCopyModelFile(fileName: String): File {
+        val destFile = File(context.filesDir, fileName)
+        if (destFile.exists() && destFile.length() > 100000) {
             return destFile
         }
 
-        // Try reading from root assets or flutter_assets
         val possibleAssetPaths = listOf(
-            "hand_landmarker.task",
-            "flutter_assets/assets/hand_landmarker.task",
-            "assets/hand_landmarker.task"
+            fileName,
+            "flutter_assets/assets/$fileName",
+            "assets/$fileName"
         )
 
         for (assetPath in possibleAssetPaths) {
@@ -121,7 +195,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 if (destFile.exists() && destFile.length() > 0) {
-                    Log.d("HandScanner", "Copied model from $assetPath to ${destFile.absolutePath}")
+                    Log.d("MediaPipeModel", "Copied $fileName from $assetPath to ${destFile.absolutePath}")
                     return destFile
                 }
             } catch (_: Exception) {
@@ -129,74 +203,119 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        // Return the file path even if copy failed, BaseOptions will attempt direct asset lookup
         return destFile
     }
 
-    private fun processImage(planes: List<ByteArray>, width: Int, height: Int, isFrontCamera: Boolean): List<List<Float>>? {
-        val landmarker = handLandmarker ?: return null
+    private fun decodeToMpImage(
+        planes: List<ByteArray>,
+        width: Int,
+        height: Int,
+        isFrontCamera: Boolean
+    ): MPImage {
+        if (argbArray == null || argbArray!!.size != width * height) {
+            argbArray = IntArray(width * height)
+        }
+
+        val yBytes = planes[0]
+        val uBytes = if (planes.size > 1) planes[1] else yBytes
+        val vBytes = if (planes.size > 2) planes[2] else yBytes
+
+        yuvToRgb(yBytes, uBytes, vBytes, width, height, argbArray!!)
+
+        val bitmap = Bitmap.createBitmap(argbArray!!, width, height, Bitmap.Config.ARGB_8888)
+        val matrix = Matrix()
+        if (isFrontCamera) {
+            matrix.postRotate(270f)
+            matrix.postScale(-1f, 1f)
+        } else {
+            matrix.postRotate(90f)
+        }
+
+        val rotatedBitmap = Bitmap.createBitmap(bitmap, 0, 0, width, height, matrix, true)
+        return BitmapImageBuilder(rotatedBitmap).build()
+    }
+
+    private fun nextHandTimestampMs(): Long {
+        val now = SystemClock.uptimeMillis()
+        val timestamp = if (now <= lastHandTimestampMs) lastHandTimestampMs + 1 else now
+        lastHandTimestampMs = timestamp
+        return timestamp
+    }
+
+    private fun nextPoseTimestampMs(): Long {
+        val now = SystemClock.uptimeMillis()
+        val timestamp = if (now <= lastPoseTimestampMs) lastPoseTimestampMs + 1 else now
+        lastPoseTimestampMs = timestamp
+        return timestamp
+    }
+
+    private fun detectHandsFromMpImage(mpImage: MPImage): Pair<List<Float>, List<Float>> {
+        val landmarker = handLandmarker ?: return Pair(emptyList(), emptyList())
+        val result = landmarker.detectForVideo(mpImage, nextHandTimestampMs())
+
+        var leftPoints = emptyList<Float>()
+        var rightPoints = emptyList<Float>()
+
+        if (result.landmarks().isNotEmpty()) {
+            val handednesses = result.handednesses()
+            for (i in result.landmarks().indices) {
+                val hand = result.landmarks()[i]
+                val points = ArrayList<Float>(hand.size * 3)
+                for (lm in hand) {
+                    points.add(lm.x())
+                    points.add(lm.y())
+                    points.add(lm.z())
+                }
+
+                val label = if (i < handednesses.size && handednesses[i].isNotEmpty()) {
+                    handednesses[i][0].categoryName()
+                } else {
+                    ""
+                }
+
+                if (label.equals("Left", ignoreCase = true) && leftPoints.isEmpty()) {
+                    leftPoints = points
+                } else if (label.equals("Right", ignoreCase = true) && rightPoints.isEmpty()) {
+                    rightPoints = points
+                } else if (leftPoints.isEmpty()) {
+                    leftPoints = points
+                } else if (rightPoints.isEmpty()) {
+                    rightPoints = points
+                }
+            }
+        }
+        return Pair(leftPoints, rightPoints)
+    }
+
+    private fun detectPoseFromMpImage(mpImage: MPImage): List<Float> {
+        val landmarker = poseLandmarker ?: return emptyList()
+        val result = landmarker.detectForVideo(mpImage, nextPoseTimestampMs())
+        val poses = result.landmarks()
+        if (poses.isEmpty()) {
+            return emptyList()
+        }
+        val pose = poses[0]
+        val points = ArrayList<Float>(pose.size * 3)
+        for (lm in pose) {
+            points.add(lm.x())
+            points.add(lm.y())
+            points.add(lm.z())
+        }
+        return points
+    }
+
+    private fun processImage(
+        planes: List<ByteArray>,
+        width: Int,
+        height: Int,
+        isFrontCamera: Boolean
+    ): List<List<Float>>? {
+        if (handLandmarker == null) return null
 
         try {
-            if (argbArray == null || argbArray!!.size != width * height) {
-                argbArray = IntArray(width * height)
-            }
-
-            val yBytes = planes[0]
-            val uBytes = if (planes.size > 1) planes[1] else yBytes
-            val vBytes = if (planes.size > 2) planes[2] else yBytes
-
-            yuvToRgb(yBytes, uBytes, vBytes, width, height, argbArray!!)
-
-            val bitmap = Bitmap.createBitmap(argbArray!!, width, height, Bitmap.Config.ARGB_8888)
-
-            val matrix = Matrix()
-            if (isFrontCamera) {
-                matrix.postRotate(270f)
-                matrix.postScale(-1f, 1f)
-            } else {
-                matrix.postRotate(90f)
-            }
-
-            val rotatedBitmap = Bitmap.createBitmap(bitmap, 0, 0, width, height, matrix, true)
-            val mpImage = BitmapImageBuilder(rotatedBitmap).build()
-
-            // Ensure strictly increasing timestamps for RunningMode.VIDEO
-            val now = SystemClock.uptimeMillis()
-            val timestamp = if (now <= lastTimestampMs) lastTimestampMs + 1 else now
-            lastTimestampMs = timestamp
-
-            val result = landmarker.detectForVideo(mpImage, timestamp)
-
-            if (result.landmarks().isNotEmpty()) {
-                var leftPoints = emptyList<Float>()
-                var rightPoints = emptyList<Float>()
-                val handednesses = result.handednesses()
-
-                for (i in result.landmarks().indices) {
-                    val hand = result.landmarks()[i]
-                    val points = ArrayList<Float>(hand.size * 3)
-                    for (lm in hand) {
-                        points.add(lm.x())
-                        points.add(lm.y())
-                        points.add(lm.z())
-                    }
-
-                    val label = if (i < handednesses.size && handednesses[i].isNotEmpty()) {
-                        handednesses[i][0].categoryName()
-                    } else {
-                        ""
-                    }
-
-                    if (label.equals("Left", ignoreCase = true) && leftPoints.isEmpty()) {
-                        leftPoints = points
-                    } else if (label.equals("Right", ignoreCase = true) && rightPoints.isEmpty()) {
-                        rightPoints = points
-                    } else if (leftPoints.isEmpty()) {
-                        leftPoints = points
-                    } else if (rightPoints.isEmpty()) {
-                        rightPoints = points
-                    }
-                }
+            val mpImage = decodeToMpImage(planes, width, height, isFrontCamera)
+            val (leftPoints, rightPoints) = detectHandsFromMpImage(mpImage)
+            if (leftPoints.isNotEmpty() || rightPoints.isNotEmpty()) {
                 return listOf(leftPoints, rightPoints)
             }
         } catch (e: Exception) {
@@ -205,7 +324,43 @@ class MainActivity : FlutterActivity() {
         return null
     }
 
-    private fun yuvToRgb(yBytes: ByteArray, uBytes: ByteArray, vBytes: ByteArray, width: Int, height: Int, out: IntArray) {
+    private fun processPoseAndHands(
+        planes: List<ByteArray>,
+        width: Int,
+        height: Int,
+        isFrontCamera: Boolean
+    ): Map<String, List<Float>> {
+        val mpImage = decodeToMpImage(planes, width, height, isFrontCamera)
+
+        val (leftPoints, rightPoints) = try {
+            detectHandsFromMpImage(mpImage)
+        } catch (e: Exception) {
+            Log.e("HandScanner", "Processing Hands Error: ${e.message}")
+            Pair(emptyList(), emptyList())
+        }
+
+        val posePoints = try {
+            detectPoseFromMpImage(mpImage)
+        } catch (e: Exception) {
+            Log.e("PoseScanner", "Processing Pose Error: ${e.message}")
+            emptyList()
+        }
+
+        return mapOf(
+            "pose" to posePoints,
+            "leftHand" to leftPoints,
+            "rightHand" to rightPoints
+        )
+    }
+
+    private fun yuvToRgb(
+        yBytes: ByteArray,
+        uBytes: ByteArray,
+        vBytes: ByteArray,
+        width: Int,
+        height: Int,
+        out: IntArray
+    ) {
         val yRowStride = yBytes.size / height
         val uvRowStride = if (height > 0) uBytes.size / (height / 2).coerceAtLeast(1) else 1
         val uvPixelStride = if (uBytes.size >= (width / 2) * (height / 2) * 2) 2 else 1
@@ -228,5 +383,14 @@ class MainActivity : FlutterActivity() {
                 out[y * width + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
             }
         }
+    }
+
+    override fun onDestroy() {
+        backgroundExecutor.shutdown()
+        handLandmarker?.close()
+        handLandmarker = null
+        poseLandmarker?.close()
+        poseLandmarker = null
+        super.onDestroy()
     }
 }

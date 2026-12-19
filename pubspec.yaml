@@ -36,6 +36,7 @@ dependencies:
   tflite_flutter: ^0.12.1
   flutter_tts: ^4.2.5
   shared_preferences: ^2.5.3
+  onnxruntime: ^1.4.1
 
 dependency_overrides:
   camera_android_camerax: ^0.7.2+1
@@ -60,9 +61,12 @@ flutter:
   assets:
     - assets/asl_model_mobile.tflite
     - assets/hand_landmarker.task
+    - assets/pose_landmarker_lite.task
     - assets/karsl_dynamic_model.bin
     - assets/karsl_scaler_stats.json
     - assets/karsl_label_map.json
+    - assets/ml/ma3k_bilstm.onnx
+    - assets/ml/model_meta.json
     - assets/images/
     - assets/icon/
 

@@ -1,0 +1,8 @@
+{
+  "model_type": "bilstm",
+  "eval_mode": "random",
+  "target_frames": 48,
+  "num_features": 225,
+  "num_classes": 20,
+  "model_file": "sign_model.pt"
+}

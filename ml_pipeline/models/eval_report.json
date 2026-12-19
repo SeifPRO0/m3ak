@@ -1,0 +1,7 @@
+{
+  "accuracy": 1.0,
+  "eval_mode": "random",
+  "model_type": "bilstm",
+  "train_samples": 672,
+  "test_samples": 169
+}

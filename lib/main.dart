@@ -13,7 +13,7 @@ void main() {
     ),
   );
   runApp(const Ma3akApp());
-}
+}   
 
 class Ma3akApp extends StatelessWidget {
   const Ma3akApp({super.key});
