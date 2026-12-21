@@ -1,0 +1,12 @@
+{
+  "build_number": 1,
+  "version_name": "1.0.0",
+  "apk_url": "https://github.com/SeifPRO0/ma3ak/releases/latest/download/ma3ak.apk",
+  "notes": "الإصدار الأول من تطبيق معاك لترجمة لغة الإشارة العربية دون اتصال بالإنترنت.",
+  "force_update": false,
+  "model": {
+    "version": 1,
+    "onnx_url": "https://github.com/SeifPRO0/ma3ak/releases/latest/download/ma3k_bilstm.onnx",
+    "labels_url": "https://github.com/SeifPRO0/ma3ak/releases/latest/download/model_meta.json"
+  }
+}

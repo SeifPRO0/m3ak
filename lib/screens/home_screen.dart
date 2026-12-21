@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../widgets/service_card.dart';
+import '../widgets/update_dialog.dart';
 import 'communication_board_screen.dart';
 import 'speech_assistant_screen.dart';
 import 'vision_assistant_screen.dart';
@@ -17,6 +18,16 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        checkForAppAndModelUpdates(context, silent: true);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

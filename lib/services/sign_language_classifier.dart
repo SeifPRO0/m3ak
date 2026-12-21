@@ -23,10 +23,13 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:onnxruntime/onnxruntime.dart';
+
+import 'update_service.dart';
 
 /// عنصر واحد ضمن قائمة أعلى التوقعات.
 class SignPredictionCandidate {
@@ -173,26 +176,62 @@ class SignLanguageClassifier {
       dispose();
     }
 
-    final metaString = await rootBundle.loadString(metaAssetPath);
-    final decoded = jsonDecode(metaString);
-    if (decoded is! Map<String, dynamic>) {
-      throw const SignLanguageClassifierException('صيغة model_meta.json غير صالحة.');
-    }
-    final meta = SignModelMetadata.fromJson(decoded);
-
     if (!_envInitialized) {
       OrtEnv.instance.init();
       _envInitialized = true;
     }
 
-    final modelData = await rootBundle.load(modelAssetPath);
-    final modelBytes = modelData.buffer.asUint8List(
-      modelData.offsetInBytes,
-      modelData.lengthInBytes,
-    );
+    SignModelMetadata? meta;
+    OrtSessionOptions? options;
+    OrtSession? session;
 
-    final options = OrtSessionOptions();
-    final session = OrtSession.fromBuffer(modelBytes, options);
+    final downloadedModelPath = await UpdateService.getDownloadedModelPath();
+    if (downloadedModelPath != null) {
+      OrtSessionOptions? candidateOptions;
+      try {
+        final downloadedMetaPath = await UpdateService.getDownloadedMetaPath();
+        final metaString = downloadedMetaPath != null
+            ? await File(downloadedMetaPath).readAsString()
+            : await rootBundle.loadString(metaAssetPath);
+        final decoded = jsonDecode(metaString);
+        if (decoded is! Map<String, dynamic>) {
+          throw const SignLanguageClassifierException(
+            'صيغة model_meta.json غير صالحة.',
+          );
+        }
+        final candidateMeta = SignModelMetadata.fromJson(decoded);
+        final modelBytes = await File(downloadedModelPath).readAsBytes();
+        candidateOptions = OrtSessionOptions();
+        final candidateSession =
+            OrtSession.fromBuffer(modelBytes, candidateOptions);
+
+        meta = candidateMeta;
+        options = candidateOptions;
+        session = candidateSession;
+      } catch (_) {
+        candidateOptions?.release();
+      }
+    }
+
+    if (meta == null || options == null || session == null) {
+      final metaString = await rootBundle.loadString(metaAssetPath);
+      final decoded = jsonDecode(metaString);
+      if (decoded is! Map<String, dynamic>) {
+        throw const SignLanguageClassifierException(
+          'صيغة model_meta.json غير صالحة.',
+        );
+      }
+      meta = SignModelMetadata.fromJson(decoded);
+
+      final modelData = await rootBundle.load(modelAssetPath);
+      final modelBytes = modelData.buffer.asUint8List(
+        modelData.offsetInBytes,
+        modelData.lengthInBytes,
+      );
+
+      options = OrtSessionOptions();
+      session = OrtSession.fromBuffer(modelBytes, options);
+    }
 
     _metadata = meta;
     _sessionOptions = options;

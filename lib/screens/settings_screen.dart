@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
+import '../widgets/update_dialog.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -14,6 +15,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _vibration = true;
   bool _soundEffects = true;
   double _speechRate = 0.5;
+  bool _checkingUpdates = false;
+
+  Future<void> _handleCheckForUpdates() async {
+    if (_checkingUpdates) return;
+    setState(() => _checkingUpdates = true);
+    try {
+      await checkForAppAndModelUpdates(context, silent: false);
+    } finally {
+      if (mounted) {
+        setState(() => _checkingUpdates = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -151,6 +165,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: 'تواصل معنا',
             trailing: const Icon(Icons.arrow_back_ios_new_rounded, size: 16, color: AppColors.textSecondary),
             onTap: () {},
+          ),
+          _SettingsTile(
+            icon: Icons.system_update_rounded,
+            title: 'التحقق من التحديثات',
+            subtitle: 'البحث عن تحديثات التطبيق والنموذج',
+            trailing: _checkingUpdates
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.arrow_back_ios_new_rounded, size: 16, color: AppColors.textSecondary),
+            onTap: _checkingUpdates ? null : _handleCheckForUpdates,
           ),
           const SizedBox(height: 32),
         ],
