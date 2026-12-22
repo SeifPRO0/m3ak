@@ -19,7 +19,7 @@ class UpdateService {
             );
 
   static const String manifestUrl =
-      'https://raw.githubusercontent.com/SeifPRO0/ma3ak/main/version.json';
+      'https://raw.githubusercontent.com/SeifPRO0/m3ak/main/version.json';
   static const String _modelVersionKey = 'model_version';
   static const String _modelFileName = 'ma3k_bilstm.onnx';
   static const String _metaFileName = 'model_meta.json';
