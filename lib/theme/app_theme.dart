@@ -2,47 +2,62 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 
 class AppTheme {
-  static ThemeData get lightTheme {
+  static ThemeData get lightTheme => _buildTheme(highContrast: false);
+  static ThemeData get highContrastTheme => _buildTheme(highContrast: true);
+
+  static ThemeData _buildTheme({required bool highContrast}) {
+    final bg = highContrast ? const Color(0xFFFFFFFF) : AppColors.background;
+    final primary = highContrast ? const Color(0xFF0B2240) : AppColors.primaryDark;
+    final textPrimary = highContrast ? const Color(0xFF000000) : AppColors.textPrimary;
+    final divider = highContrast ? const Color(0xFF42546D) : AppColors.divider;
+
     return ThemeData(
       useMaterial3: true,
       fontFamily: 'Cairo',
-      colorScheme: const ColorScheme.light(
-        primary: AppColors.primaryDark,
-        secondary: AppColors.accent,
+      colorScheme: ColorScheme.light(
+        primary: primary,
+        secondary: AppColors.purple,
         surface: AppColors.surface,
         error: AppColors.error,
         onPrimary: AppColors.textOnPrimary,
         onSecondary: AppColors.textOnAccent,
-        onSurface: AppColors.textPrimary,
+        onSurface: textPrimary,
       ),
-      scaffoldBackgroundColor: AppColors.background,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.primaryDark,
-        foregroundColor: AppColors.textOnPrimary,
+      scaffoldBackgroundColor: bg,
+      appBarTheme: AppBarTheme(
+        backgroundColor: Colors.transparent,
+        foregroundColor: textPrimary,
         elevation: 0,
+        scrolledUnderElevation: 0,
         centerTitle: true,
+        iconTheme: IconThemeData(color: textPrimary),
         titleTextStyle: TextStyle(
           fontFamily: 'Cairo',
           fontSize: 20,
-          fontWeight: FontWeight.w700,
-          color: AppColors.textOnPrimary,
+          fontWeight: FontWeight.w800,
+          color: textPrimary,
         ),
       ),
       cardTheme: CardThemeData(
         color: AppColors.cardBg,
-        elevation: 2,
-        shadowColor: Colors.black.withAlpha(20),
+        elevation: highContrast ? 3 : 0,
+        shadowColor: primary.withAlpha(20),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: highContrast ? primary.withAlpha(120) : divider.withAlpha(140),
+            width: highContrast ? 1.5 : 1,
+          ),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.accent,
-          foregroundColor: AppColors.textOnAccent,
-          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+          backgroundColor: primary,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 15),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(28),
           ),
           textStyle: const TextStyle(
             fontFamily: 'Cairo',
@@ -51,43 +66,61 @@ class AppTheme {
           ),
         ),
       ),
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: AppColors.surface,
-        selectedItemColor: AppColors.accent,
-        unselectedItemColor: AppColors.textSecondary,
-        type: BottomNavigationBarType.fixed,
-        elevation: 8,
-        selectedLabelStyle: TextStyle(
-          fontFamily: 'Cairo',
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: primary,
+          side: BorderSide(color: divider, width: 1.2),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
         ),
-        unselectedLabelStyle: TextStyle(
+      ),
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: AppColors.surface,
+        selectedItemColor: primary,
+        unselectedItemColor: AppColors.textMuted,
+        type: BottomNavigationBarType.fixed,
+        elevation: 0,
+        selectedLabelStyle: const TextStyle(
           fontFamily: 'Cairo',
-          fontSize: 12,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+        ),
+        unselectedLabelStyle: const TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surface,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.divider),
+          borderRadius: BorderRadius.circular(24),
+          borderSide: BorderSide(color: divider),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.divider),
+          borderRadius: BorderRadius.circular(24),
+          borderSide: BorderSide(color: divider.withAlpha(180)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.accent, width: 2),
+          borderRadius: BorderRadius.circular(24),
+          borderSide: BorderSide(color: primary, width: 1.8),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         hintStyle: const TextStyle(
           fontFamily: 'Cairo',
-          color: AppColors.textSecondary,
+          color: AppColors.textMuted,
+          fontSize: 14,
         ),
       ),
+      dividerColor: divider,
     );
   }
 }

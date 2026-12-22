@@ -164,8 +164,10 @@ class _CommunicationBoardScreenState extends State<CommunicationBoardScreen> {
           Expanded(
             child: GridView.builder(
               padding: const EdgeInsets.all(16),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 4,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: MediaQuery.sizeOf(context).width >= 600
+                    ? 6
+                    : (MediaQuery.sizeOf(context).width < 360 ? 3 : 4),
                 childAspectRatio: 0.85,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
