@@ -1,8 +1,8 @@
 {
-  "build_number": 2,
-  "version_name": "1.0.1",
-  "apk_url": "https://github.com/SeifPRO0/m3ak/releases/download/v1.0.1/app-release.apk",
-  "notes": "تحديث واجهات التطبيق وتغيير اسمه إلى سند (SANAD) مع دعم مختلف مقاسات الهواتف وتحسينات عامة في الأداء وتجربة الاستخدام.",
+  "build_number": 3,
+  "version_name": "1.1.0",
+  "apk_url": "https://github.com/SeifPRO0/m3ak/releases/download/v1.1.0/app-release.apk",
+  "notes": "إضافة وحدة ألعاب معاك التعليمية (3 أقسام مستقلة و9 ألعاب تفاعلية هادئة مع دعم النطق الصوتي والنجوم وشريط التقدم)، وربطها بشاشات التوحد ومتلازمة داون والرئيسية.",
   "force_update": false,
   "model": {
     "version": 1,
