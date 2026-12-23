@@ -359,6 +359,13 @@ class _SignLanguageCameraScreenState extends State<SignLanguageCameraScreen> {
           _spaceAdded = true;
         }
       }
+    } on PlatformException catch (e) {
+      if (mounted) {
+        final msg = (e.message != null && e.message!.trim().isNotEmpty)
+            ? e.message!.trim()
+            : 'تعذّر تهيئة تتبع اليد';
+        setState(() => _debugStatus = msg);
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _debugStatus = "خطأ في المعالجة: $e");

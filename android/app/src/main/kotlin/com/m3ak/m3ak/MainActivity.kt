@@ -18,6 +18,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
@@ -28,6 +29,8 @@ class MainActivity : FlutterActivity() {
     private var argbArray: IntArray? = null
     private var lastHandTimestampMs = 0L
     private var lastPoseTimestampMs = 0L
+    private var lastHandInitAttemptMs = 0L
+    private var lastPoseInitAttemptMs = 0L
     private var initError: String? = null
     private var poseInitError: String? = null
 
@@ -55,7 +58,10 @@ class MainActivity : FlutterActivity() {
                 }
                 "detectHand" -> {
                     if (handLandmarker == null) {
-                        setupMediaPipe()
+                        val now = SystemClock.uptimeMillis()
+                        if (now - lastHandInitAttemptMs > 5000L) {
+                            setupMediaPipe()
+                        }
                     }
                     if (handLandmarker == null) {
                         result.error("NOT_INITIALIZED", initError ?: "MediaPipe failed to initialize", null)
@@ -81,10 +87,11 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "detectPoseAndHands" -> {
-                    if (handLandmarker == null) {
+                    val now = SystemClock.uptimeMillis()
+                    if (handLandmarker == null && now - lastHandInitAttemptMs > 5000L) {
                         setupMediaPipe()
                     }
-                    if (poseLandmarker == null) {
+                    if (poseLandmarker == null && now - lastPoseInitAttemptMs > 5000L) {
                         setupPoseLandmarker()
                     }
                     if (handLandmarker == null && poseLandmarker == null) {
@@ -120,14 +127,9 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun setupMediaPipe() {
+        lastHandInitAttemptMs = SystemClock.uptimeMillis()
         try {
-            val modelFile = getOrCopyModelFile("hand_landmarker.task")
-            Log.d("HandScanner", "Using hand model file: ${modelFile.absolutePath} (size: ${modelFile.length()} bytes)")
-
-            val baseOptions = BaseOptions.builder()
-                .setModelAssetPath(modelFile.absolutePath)
-                .setDelegate(Delegate.CPU)
-                .build()
+            val baseOptions = resolveBaseOptions("hand_landmarker.task")
 
             val options = HandLandmarkerOptions.builder()
                 .setBaseOptions(baseOptions)
@@ -141,20 +143,15 @@ class MainActivity : FlutterActivity() {
             initError = null
             Log.d("HandScanner", "✅ MediaPipe HandLandmarker Initialized Successfully")
         } catch (e: Exception) {
-            initError = "خطأ تهيئة MediaPipe Hands: ${e.message}"
+            initError = "خطأ تهيئة تتبع اليد: ${e.message}"
             Log.e("HandScanner", "❌ Hand Setup Error: ${e.message}", e)
         }
     }
 
     private fun setupPoseLandmarker() {
+        lastPoseInitAttemptMs = SystemClock.uptimeMillis()
         try {
-            val modelFile = getOrCopyModelFile("pose_landmarker_lite.task")
-            Log.d("PoseScanner", "Using pose model file: ${modelFile.absolutePath} (size: ${modelFile.length()} bytes)")
-
-            val baseOptions = BaseOptions.builder()
-                .setModelAssetPath(modelFile.absolutePath)
-                .setDelegate(Delegate.CPU)
-                .build()
+            val baseOptions = resolveBaseOptions("pose_landmarker_lite.task")
 
             val options = PoseLandmarkerOptions.builder()
                 .setBaseOptions(baseOptions)
@@ -169,9 +166,49 @@ class MainActivity : FlutterActivity() {
             poseInitError = null
             Log.d("PoseScanner", "✅ MediaPipe PoseLandmarker Initialized Successfully")
         } catch (e: Exception) {
-            poseInitError = "خطأ تهيئة MediaPipe Pose: ${e.message}"
+            poseInitError = "خطأ تهيئة تتبع الجسم: ${e.message}"
             Log.e("PoseScanner", "❌ Pose Setup Error: ${e.message}", e)
         }
+    }
+
+    // Loads MediaPipe task model via relative asset path first, falling back to direct ByteBuffer.
+    private fun resolveBaseOptions(fileName: String): BaseOptions {
+        val possibleAssetPaths = listOf(
+            fileName,
+            "flutter_assets/assets/$fileName",
+            "assets/$fileName"
+        )
+
+        for (assetPath in possibleAssetPaths) {
+            val exists = try {
+                context.assets.open(assetPath).use { true }
+            } catch (_: Exception) {
+                false
+            }
+            if (exists) {
+                Log.d("MediaPipeModel", "Resolved asset path: $assetPath")
+                return BaseOptions.builder()
+                    .setModelAssetPath(assetPath)
+                    .setDelegate(Delegate.CPU)
+                    .build()
+            }
+        }
+
+        // Fallback: load from disk or asset into a direct ByteBuffer
+        val modelFile = getOrCopyModelFile(fileName)
+        if (modelFile.exists() && modelFile.length() > 0) {
+            val bytes = modelFile.readBytes()
+            val buffer = ByteBuffer.allocateDirect(bytes.size)
+            buffer.put(bytes)
+            buffer.rewind()
+            Log.d("MediaPipeModel", "Loaded $fileName via direct ByteBuffer (${bytes.size} bytes)")
+            return BaseOptions.builder()
+                .setModelAssetBuffer(buffer)
+                .setDelegate(Delegate.CPU)
+                .build()
+        }
+
+        throw IllegalStateException("Model file not found: $fileName")
     }
 
     // Ensures the task model file is available as a real file on disk
