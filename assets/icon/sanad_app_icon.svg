@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="1" stop-color="#dce8f7"/>
+    </linearGradient>
+    <radialGradient id="navy" cx=".35" cy=".2" r=".9">
+      <stop offset="0" stop-color="#294d87"/>
+      <stop offset="1" stop-color="#142552"/>
+    </radialGradient>
+    <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9664df"/>
+      <stop offset="1" stop-color="#6039ac"/>
+    </linearGradient>
+    <filter id="shadow" x="-.3" y="-.3" width="1.6" height="1.7">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="18"/>
+      <feOffset dy="18"/>
+      <feComponentTransfer>
+        <feFuncA type="linear" slope=".2"/>
+      </feComponentTransfer>
+      <feMerge>
+        <feMergeNode/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#background)"/>
+  <g filter="url(#shadow)" fill="none" stroke-linecap="round">
+    <path d="M500 850C348 766 260 637 264 470c3-122 64-207 157-228" stroke="url(#navy)" stroke-width="94"/>
+    <path d="M524 850c150-83 239-213 236-380-2-122-63-207-156-228" stroke="url(#purple)" stroke-width="94"/>
+    <path d="M380 260c18-21 44-38 74-48" stroke="#4872ad" stroke-width="18" opacity=".8"/>
+    <path d="M645 278c27 11 50 30 67 54" stroke="#b48ced" stroke-width="16" opacity=".65"/>
+  </g>
+  <circle cx="428" cy="225" r="67" fill="url(#navy)"/>
+  <circle cx="428" cy="225" r="25" fill="#6d91c4" opacity=".55"/>
+  <circle cx="605" cy="307" r="57" fill="url(#purple)"/>
+  <circle cx="605" cy="307" r="19" fill="#d2b2ff" opacity=".5"/>
+  <circle cx="512" cy="619" r="174" fill="#fff" opacity=".96"/>
+  <g fill="none" stroke="#192b59" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="482" cy="657" r="91" stroke-width="29"/>
+    <path d="M520 492v122h85l37 95" stroke-width="29"/>
+  </g>
+  <circle cx="520" cy="469" r="30" fill="#192b59"/>
+</svg>

@@ -27,7 +27,7 @@ class Ma3akApp extends StatelessWidget {
       builder: (context, _) {
         final state = AppState.instance;
         return MaterialApp(
-          title: 'سند',
+          title: 'SANAD',
           debugShowCheckedModeBanner: false,
           theme: state.highContrast
               ? AppTheme.highContrastTheme
