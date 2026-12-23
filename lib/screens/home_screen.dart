@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../games/maak_games_home_screen.dart';
 import '../services/app_state.dart';
 import '../theme/app_colors.dart';
 import '../utils/responsive.dart';
@@ -244,6 +245,14 @@ class _HomeContentState extends State<_HomeContent> {
     ];
 
     final extraTools = <_HomeService>[
+      _HomeService(
+        title: 'ألعاب معاك التعليمية',
+        subtitle: '3 أقسام و9 ألعاب تفاعلية هادئة',
+        icon: Icons.sports_esports_rounded,
+        accent: const Color(0xFF0E4D64),
+        bg: const Color(0xFFE0F2F1),
+        onTap: () => _open(context, 'ألعاب معاك التعليمية', const MaakGamesHomeScreen()),
+      ),
       _HomeService(
         title: 'المساعد الذكي',
         subtitle: 'اسألني وسأساعدك فوراً',

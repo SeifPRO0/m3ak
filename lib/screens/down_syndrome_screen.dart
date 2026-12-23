@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../games/play/daily_life_skills_game.dart';
+import '../games/sections/down_syndrome_games_section.dart';
 import '../theme/app_colors.dart';
 import '../utils/responsive.dart';
 import '../widgets/service_card.dart';
@@ -9,73 +11,6 @@ import 'vision_assistant_screen.dart';
 /// Screen 9: Down Syndrome World (عالم متلازمة داون) matching the reference design.
 class DownSyndromeScreen extends StatelessWidget {
   const DownSyndromeScreen({super.key});
-
-  void _showInfo(BuildContext context, String title, String desc, IconData icon, Color color) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-      ),
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.divider,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: color.withAlpha(32),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Icon(icon, color: color, size: 34),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.primaryDark,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                desc,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 13.5,
-                  color: AppColors.textSecondary,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('رائع، لنبدأ'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -154,15 +89,37 @@ class DownSyndromeScreen extends StatelessWidget {
                       subtitle: 'خطوات الاستقلالية',
                       color: AppColors.pastelGreenAccent,
                       backgroundColor: AppColors.pastelGreen,
-                      onTap: () => _showInfo(
+                      onTap: () => Navigator.push(
                         context,
-                        'مهارات الحياة اليومية',
-                        'خطوات مصوّرة وبسيطة لتعلم المهارات اليومية مثل غسل اليدين، ترتيب الغرفة، وتنظيم الحقيبة المدرسية.',
-                        Icons.home_work_rounded,
-                        AppColors.pastelGreenAccent,
+                        MaterialPageRoute(
+                          builder: (_) => const DailyLifeSkillsGame(),
+                        ),
                       ),
                     ),
                   ]),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    r.horizontalPadding,
+                    6,
+                    r.horizontalPadding,
+                    12,
+                  ),
+                  child: SanadListTile(
+                    icon: Icons.sports_esports_rounded,
+                    iconColor: const Color(0xFF0E4D64),
+                    iconBg: const Color(0xFFE0F2F1),
+                    title: 'ألعاب متلازمة داون التفاعلية',
+                    subtitle: 'الأشكال والألوان، الحروف الناطقة، والمهارات اليومية',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const DownSyndromeGamesSection(),
+                      ),
+                    ),
+                  ),
                 ),
               ),
               // Encouraging bottom banner matching Screen 9

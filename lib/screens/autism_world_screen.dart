@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../games/play/social_stories_game.dart';
+import '../games/play/visual_schedule_game.dart';
+import '../games/sections/autism_games_section.dart';
 import '../theme/app_colors.dart';
 import '../utils/responsive.dart';
 import '../widgets/service_card.dart';
@@ -8,73 +11,6 @@ import 'smart_assistant_screen.dart';
 /// Screen 8: Autism World (عالم التوحد) matching the reference design.
 class AutismWorldScreen extends StatelessWidget {
   const AutismWorldScreen({super.key});
-
-  void _showToolSheet(BuildContext context, String title, String desc, IconData icon, Color color) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-      ),
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.divider,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: color.withAlpha(32),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Icon(icon, color: color, size: 34),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.primaryDark,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                desc,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 13.5,
-                  color: AppColors.textSecondary,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('حسناً'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -175,12 +111,11 @@ class AutismWorldScreen extends StatelessWidget {
                       subtitle: 'تنظيم الروتين بالصور',
                       color: AppColors.pastelGreenAccent,
                       backgroundColor: AppColors.pastelGreen,
-                      onTap: () => _showToolSheet(
+                      onTap: () => Navigator.push(
                         context,
-                        'جدولي اليومي',
-                        'جدول مرئي مبسط لتقسيم اليوم إلى مهام واضحة (الاستيقاظ، الإفطار، المذاكرة، اللعب، النوم) مع تذكيرات لطيفة.',
-                        Icons.calendar_month_rounded,
-                        AppColors.pastelGreenAccent,
+                        MaterialPageRoute(
+                          builder: (_) => const VisualScheduleGame(),
+                        ),
                       ),
                     ),
                     ServiceCard(
@@ -189,12 +124,11 @@ class AutismWorldScreen extends StatelessWidget {
                       subtitle: 'مواقف حياتية مبسطة',
                       color: AppColors.pastelBlueAccent,
                       backgroundColor: AppColors.pastelBlue,
-                      onTap: () => _showToolSheet(
+                      onTap: () => Navigator.push(
                         context,
-                        'قصص اجتماعية',
-                        'قصص قصيرة مصوّرة تشرح المواقف اليومية مثل زيارة الطبيب، المشاركة مع الأصدقاء، والاستئذان.',
-                        Icons.auto_stories_rounded,
-                        AppColors.pastelBlueAccent,
+                        MaterialPageRoute(
+                          builder: (_) => const SocialStoriesGame(),
+                        ),
                       ),
                     ),
                     ServiceCard(
@@ -216,12 +150,11 @@ class AutismWorldScreen extends StatelessWidget {
                       subtitle: 'أنشطة وألعاب تعليمية',
                       color: AppColors.pastelPurpleAccent,
                       backgroundColor: AppColors.pastelPurple,
-                      onTap: () => _showToolSheet(
+                      onTap: () => Navigator.push(
                         context,
-                        'التعلم التفاعلي',
-                        'تمارين هادئة وتفاعلية لتنمية التركيز والذاكرة والتعرف على الألوان والأشكال.',
-                        Icons.sports_esports_rounded,
-                        AppColors.pastelPurpleAccent,
+                        MaterialPageRoute(
+                          builder: (_) => const AutismGamesSection(),
+                        ),
                       ),
                     ),
                   ]),
