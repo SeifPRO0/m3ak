@@ -93,7 +93,7 @@ class MainActivity : FlutterActivity() {
             handLandmarker = HandLandmarker.createFromOptions(context, options)
             initError = null
             Log.d("HandScanner", "✅ MediaPipe HandLandmarker Initialized Successfully")
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             initError = "خطأ تهيئة تتبع اليد: ${e.message}"
             Log.e("HandScanner", "❌ Hand Setup Error: ${e.message}", e)
         }
