@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "38995013024",
+    "project_id": "m3ak-9a99a",
+    "storage_bucket": "m3ak-9a99a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:38995013024:android:3eb45668e8a419101108c5",
+        "android_client_info": {
+          "package_name": "com.m3ak.m3ak"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCIZhc3aCWJARowNGy1Rn74-t0gfzaL0FU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

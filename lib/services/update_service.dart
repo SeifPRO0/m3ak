@@ -20,18 +20,25 @@ class UpdateService {
 
   static const String manifestUrl =
       'https://raw.githubusercontent.com/SeifPRO0/m3ak/main/version.json';
+  /// إصدار النموذج المدمج داخل assets/ml لتفادي إعادة تنزيله عند أول تشغيل.
+  static const int bundledModelVersion = 1;
   static const String _modelVersionKey = 'model_version';
   static const String _modelFileName = 'dynamic_model.onnx';
   static const String _metaFileName = 'model_meta.json';
   static const String _apkFileName = 'ma3ak_update.apk';
+  static const String _apkMimeType = 'application/vnd.android.package-archive';
 
   final Dio _dio;
 
   /// جلب ملف version.json من GitHub. عند أي خطأ شبكة أو تحليل يرجع null بصمت.
-  Future<Map<String, dynamic>?> fetchManifest() async {
+  /// عند `bypassCache == true` تتم إضافة معلمة زمنية لتجاوز كاش GitHub CDN.
+  Future<Map<String, dynamic>?> fetchManifest({bool bypassCache = false}) async {
     try {
+      final url = bypassCache
+          ? '$manifestUrl?t=${DateTime.now().millisecondsSinceEpoch}'
+          : manifestUrl;
       final response = await _dio.get<dynamic>(
-        manifestUrl,
+        url,
         options: Options(
           responseType: ResponseType.plain,
           sendTimeout: const Duration(seconds: 5),
@@ -58,10 +65,7 @@ class UpdateService {
   /// التحقق مما إذا كان هناك إصدار APK أحدث من المثبّت حالياً.
   Future<bool> hasAppUpdate(Map<String, dynamic> manifest) async {
     try {
-      final rawBuild = manifest['build_number'];
-      final remoteBuild = rawBuild is num
-          ? rawBuild.toInt()
-          : int.tryParse(rawBuild?.toString() ?? '');
+      final remoteBuild = _parseInt(manifest['build_number']);
       if (remoteBuild == null) {
         return false;
       }
@@ -83,38 +87,44 @@ class UpdateService {
     final apkPath = '${tempDir.path}${Platform.pathSeparator}$_apkFileName';
     final apkFile = File(apkPath);
 
-    if (await apkFile.exists()) {
-      await apkFile.delete();
+    await _safeDelete(apkFile);
+
+    try {
+      await _dio.download(
+        apkUrl,
+        apkPath,
+        options: Options(
+          receiveTimeout: const Duration(minutes: 5),
+        ),
+        onReceiveProgress: (received, total) {
+          if (total > 0) {
+            onProgress((received / total).clamp(0.0, 1.0));
+          }
+        },
+      );
+    } catch (_) {
+      await _safeDelete(apkFile);
+      rethrow;
     }
 
-    await _dio.download(
-      apkUrl,
-      apkPath,
-      options: Options(
-        receiveTimeout: const Duration(minutes: 5),
-      ),
-      onReceiveProgress: (received, total) {
-        if (total > 0) {
-          onProgress((received / total).clamp(0.0, 1.0));
-        }
-      },
-    );
-
     if (!await apkFile.exists() || await apkFile.length() == 0) {
+      await _safeDelete(apkFile);
       return OpenResult(
         type: ResultType.error,
         message: 'تعذّر التحقق من ملف التحديث بعد تنزيله.',
       );
     }
 
-    return OpenFilex.open(apkPath);
+    return OpenFilex.open(apkPath, type: _apkMimeType);
   }
 
-  /// تحديث نموذج ONNX (وملف model_meta.json إن وُجد) في الخلفية بشكل ذري.
+  /// تحديث نموذج ONNX (وملف model_meta.json إن وُجد) في الخلفية بشكل ذري مع تراجع عند الفشل.
   /// يرجع `true` فقط عند اكتمال تنزيل وحفظ إصدار جديد بنجاح.
   Future<bool> updateModelIfNeeded(Map<String, dynamic> manifest) async {
     File? onnxTmpFile;
     File? metaTmpFile;
+    File? onnxBackupFile;
+    bool onnxSwapped = false;
 
     try {
       final model = manifest['model'];
@@ -122,7 +132,7 @@ class UpdateService {
         return false;
       }
 
-      final remoteVersion = (model['version'] as num?)?.toInt();
+      final remoteVersion = _parseInt(model['version']);
       final onnxUrl = (model['onnx_url'] as String?)?.trim();
       final labelsUrl = (model['labels_url'] as String?)?.trim();
 
@@ -131,7 +141,9 @@ class UpdateService {
       }
 
       final prefs = await SharedPreferences.getInstance();
-      final currentVersion = prefs.getInt(_modelVersionKey) ?? 0;
+      final savedVersion = prefs.getInt(_modelVersionKey) ?? 0;
+      final currentVersion =
+          savedVersion > bundledModelVersion ? savedVersion : bundledModelVersion;
       if (remoteVersion <= currentVersion) {
         return false;
       }
@@ -140,11 +152,10 @@ class UpdateService {
       final sep = Platform.pathSeparator;
       final onnxFinalPath = '${docsDir.path}$sep$_modelFileName';
       final onnxTmpPath = '$onnxFinalPath.tmp';
+      final onnxFinalFile = File(onnxFinalPath);
       onnxTmpFile = File(onnxTmpPath);
 
-      if (await onnxTmpFile.exists()) {
-        await onnxTmpFile.delete();
-      }
+      await _safeDelete(onnxTmpFile);
 
       await _dio.download(
         onnxUrl,
@@ -164,9 +175,7 @@ class UpdateService {
         final metaTmpPath = '$metaFinalPath.tmp';
         metaTmpFile = File(metaTmpPath);
 
-        if (await metaTmpFile.exists()) {
-          await metaTmpFile.delete();
-        }
+        await _safeDelete(metaTmpFile);
 
         await _dio.download(
           labelsUrl,
@@ -181,18 +190,45 @@ class UpdateService {
         }
       }
 
+      // حفظ نسخة احتياطية للنموذج السابق للتراجع في حال فشل استبدال model_meta.json.
+      if (hasLabelsUrl && await onnxFinalFile.exists()) {
+        onnxBackupFile = File('$onnxFinalPath.bak');
+        await _safeDelete(onnxBackupFile);
+        await onnxFinalFile.rename(onnxBackupFile.path);
+      }
+
       await onnxTmpFile.rename(onnxFinalPath);
+      onnxSwapped = true;
+
       if (hasLabelsUrl && metaTmpFile != null && metaFinalPath != null) {
         await metaTmpFile.rename(metaFinalPath);
+        await _safeDelete(onnxBackupFile);
       }
 
       await prefs.setInt(_modelVersionKey, remoteVersion);
       return true;
     } catch (_) {
+      if (onnxSwapped && onnxBackupFile != null && await onnxBackupFile.exists()) {
+        try {
+          final docsDir = await getApplicationDocumentsDirectory();
+          final onnxFinalPath = '${docsDir.path}${Platform.pathSeparator}$_modelFileName';
+          await onnxBackupFile.rename(onnxFinalPath);
+        } catch (_) {
+          // Ignore rollback errors silently.
+        }
+      }
       await _safeDelete(onnxTmpFile);
       await _safeDelete(metaTmpFile);
+      await _safeDelete(onnxBackupFile);
       return false;
     }
+  }
+
+  static int? _parseInt(dynamic value) {
+    if (value is num) {
+      return value.toInt();
+    }
+    return int.tryParse(value?.toString().trim() ?? '');
   }
 
   /// مسار نموذج ONNX المنزّل محلياً إن وُجد وكان غير فارغ، وإلا null.

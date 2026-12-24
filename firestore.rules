@@ -1,0 +1,137 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {userId} (must match Firebase Auth request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, must equal request.auth.uid)
+//   - name: string (required, 1..100 chars) - user display name
+//   - email: string (required, valid email format, <= 254 chars) - user email
+//   - selectedCategory: string (optional, <= 100 chars) - accessibility category
+//   - favorites: list of strings (optional, <= 50 items) - favorite services
+//   - largeText: bool (optional) - accessibility preference
+//   - highContrast: bool (optional) - accessibility preference
+//   - autoSpeak: bool (optional) - accessibility preference
+//   - notificationsEnabled: bool (optional) - notification preference
+//   - createdAt: timestamp (required, immutable) - account creation timestamp
+//   - updatedAt: timestamp (required) - last profile update timestamp
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is string &&
+          request.resource.data[field].size() >= minLen &&
+          request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalBool(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] is bool;
+    }
+
+    function isValidFavoritesList() {
+      return !('favorites' in request.resource.data) ||
+        (request.resource.data.favorites is list &&
+          request.resource.data.favorites.size() <= 50);
+    }
+
+    // Domain validator for user profile documents (called on BOTH create and update)
+    function isValidUserProfile(data) {
+      return hasOnlyAllowedFields([
+          'uid',
+          'name',
+          'email',
+          'selectedCategory',
+          'favorites',
+          'largeText',
+          'highContrast',
+          'autoSpeak',
+          'notificationsEnabled',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        hasRequiredFields(['uid', 'name', 'email', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        isValidEmail(data.email) &&
+        isValidOptionalString('selectedCategory', 0, 100) &&
+        isValidFavoritesList() &&
+        isValidOptionalBool('largeText') &&
+        isValidOptionalBool('highContrast') &&
+        isValidOptionalBool('autoSpeak') &&
+        isValidOptionalBool('notificationsEnabled') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // User private profile & preferences (strictly owner-only)
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        request.resource.data.uid == userId &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+        request.resource.data.updatedAt == request.time &&
+        isValidUserProfile(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/app_state.dart';
+import '../services/auth_service.dart';
+import '../services/firestore_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/responsive.dart';
 import '../widgets/sanad_logo.dart';
@@ -20,6 +22,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _nameController = TextEditingController();
   bool _obscurePassword = true;
   bool _isRegisterMode = false;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -29,19 +32,109 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _submit() {
+  void _showMessage(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          style: const TextStyle(fontFamily: 'Cairo'),
+        ),
+        backgroundColor: isError ? Colors.red.shade700 : AppColors.primaryDark,
+      ),
+    );
+  }
+
+  Future<void> _submit() async {
+    if (_isLoading) return;
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
-    if (name.isNotEmpty || email.isNotEmpty) {
-      AppState.instance.setUserProfile(
-        name: name.isNotEmpty ? name : AppState.instance.userName,
-        email: email,
+    final password = _passwordController.text;
+
+    if (email.isEmpty || password.isEmpty) {
+      _showMessage('يرجى إدخال البريد الإلكتروني وكلمة المرور.', isError: true);
+      return;
+    }
+    if (_isRegisterMode && name.isEmpty) {
+      _showMessage('يرجى إدخال الاسم الكامل.', isError: true);
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    try {
+      final result = _isRegisterMode
+          ? await AuthService.instance.registerWithEmail(
+              name: name,
+              email: email,
+              password: password,
+            )
+          : await AuthService.instance.signInWithEmail(
+              email: email,
+              password: password,
+            );
+
+      if (!mounted) return;
+
+      if (!result.success || result.user == null) {
+        _showMessage(
+          result.errorMessage ?? 'تعذّر إتمام العملية. يرجى المحاولة مرة أخرى.',
+          isError: true,
+        );
+        return;
+      }
+
+      final user = result.user!;
+      final state = AppState.instance;
+      if (_isRegisterMode) {
+        await state.setUserProfile(name: name, email: email);
+        await FirestoreService.instance.createUserProfile(
+          uid: user.uid,
+          name: name,
+          email: email,
+          selectedCategory: state.selectedCategory,
+          favorites: state.favorites.toList(),
+          largeText: state.largeText,
+          highContrast: state.highContrast,
+          autoSpeak: state.autoSpeak,
+          notificationsEnabled: state.notificationsEnabled,
+        );
+      } else {
+        final profile = await FirestoreService.instance.fetchUserProfile(user.uid);
+        final resolvedName = (profile?['name'] as String?)?.trim().isNotEmpty == true
+            ? (profile!['name'] as String).trim()
+            : (user.displayName?.trim().isNotEmpty == true
+                ? user.displayName!.trim()
+                : state.userName);
+        await state.setUserProfile(name: resolvedName, email: user.email ?? email);
+      }
+
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const CategorySelectionScreen()),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  Future<void> _handleForgotPassword() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty) {
+      _showMessage('أدخل بريدك الإلكتروني أولاً لاستعادة كلمة المرور.', isError: true);
+      return;
+    }
+    final result = await AuthService.instance.sendPasswordReset(email);
+    if (result.success) {
+      _showMessage('تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني.');
+    } else {
+      _showMessage(
+        result.errorMessage ?? 'تعذّر إرسال رابط استعادة كلمة المرور.',
+        isError: true,
       );
     }
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const CategorySelectionScreen()),
-    );
   }
 
   void _continueAsGuest() {
@@ -159,21 +252,30 @@ class _LoginScreenState extends State<LoginScreen> {
                   SizedBox(
                     height: 52,
                     child: ElevatedButton(
-                      onPressed: _submit,
+                      onPressed: _isLoading ? null : _submit,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primaryDark,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(28),
                         ),
                       ),
-                      child: Text(
-                        _isRegisterMode ? 'إنشاء الحساب' : 'دخول',
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                      child: _isLoading
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(
+                              _isRegisterMode ? 'إنشاء الحساب' : 'دخول',
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                     ),
                   ),
                   SizedBox(height: r.gap(14)),
@@ -239,17 +341,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   if (!_isRegisterMode)
                     Center(
                       child: TextButton(
-                        onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني',
-                                style: TextStyle(fontFamily: 'Cairo'),
-                              ),
-                              backgroundColor: AppColors.primaryDark,
-                            ),
-                          );
-                        },
+                        onPressed: _isLoading ? null : _handleForgotPassword,
                         child: const Text(
                           'نسيت كلمة المرور؟',
                           style: TextStyle(

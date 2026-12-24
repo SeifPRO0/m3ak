@@ -29,7 +29,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final info = await PackageInfo.fromPlatform();
       if (mounted) {
-        setState(() => _appVersion = info.version);
+        final formatted = info.buildNumber.isNotEmpty
+            ? '${info.version} (${info.buildNumber})'
+            : info.version;
+        setState(() => _appVersion = formatted);
       }
     } catch (_) {
       if (mounted) {

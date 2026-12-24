@@ -13,7 +13,7 @@ Future<void> checkForAppAndModelUpdates(
 }) async {
   final service = updateService ?? UpdateService();
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final manifest = await service.fetchManifest();
+  final manifest = await service.fetchManifest(bypassCache: !silent);
 
   if (manifest == null) {
     if (!silent && context.mounted) {
@@ -30,27 +30,20 @@ Future<void> checkForAppAndModelUpdates(
   }
 
   final hasApkUpdate = await service.hasAppUpdate(manifest);
-  if (hasApkUpdate && context.mounted) {
-    await showAppUpdateDialog(
-      context,
-      manifest: manifest,
-      updateService: service,
-    );
+  if (hasApkUpdate) {
+    if (context.mounted) {
+      await showAppUpdateDialog(
+        context,
+        manifest: manifest,
+        updateService: service,
+      );
+    }
+    // عدم تنزيل نموذج جديد أثناء وجود تحديث تطبيق معلق أو إجباري.
+    return;
   }
 
-  // تحديث نموذج ONNX في الخلفية بشكل غير معطّل لواجهة التطبيق.
-  final modelUpdated = await service.updateModelIfNeeded(manifest);
-  if (modelUpdated && context.mounted) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(
-        content: Text(
-          'تم تحديث نموذج الترجمة بنجاح إلى أحدث إصدار.',
-          style: TextStyle(fontFamily: 'Cairo'),
-        ),
-      ),
-    );
-  } else if (!hasApkUpdate && !silent && context.mounted) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+  if (!silent && context.mounted) {
+    messenger?.showSnackBar(
       const SnackBar(
         content: Text(
           'أنت تستخدم أحدث إصدار من التطبيق.',
@@ -59,6 +52,20 @@ Future<void> checkForAppAndModelUpdates(
       ),
     );
   }
+
+  // تحديث نموذج ONNX في الخلفية دون تعطيل واجهة الإعدادات أو مؤشر التحميل.
+  service.updateModelIfNeeded(manifest).then((modelUpdated) {
+    if (modelUpdated && messenger != null && messenger.mounted) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تم تحديث نموذج الترجمة بنجاح إلى أحدث إصدار.',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+    }
+  });
 }
 
 /// عرض حوار تحديث التطبيق باللغة العربية (RTL) مع شريط تقدم أثناء التنزيل.
