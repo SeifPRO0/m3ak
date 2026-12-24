@@ -65,11 +65,7 @@ flutter:
   assets:
     - assets/asl_model_mobile.tflite
     - assets/hand_landmarker.task
-    - assets/pose_landmarker_lite.task
-    - assets/karsl_dynamic_model.bin
-    - assets/karsl_scaler_stats.json
-    - assets/karsl_label_map.json
-    - assets/ml/ma3k_bilstm.onnx
+    - assets/ml/dynamic_model.onnx
     - assets/ml/model_meta.json
     - assets/images/
     - assets/icon/

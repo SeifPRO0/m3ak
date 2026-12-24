@@ -11,8 +11,6 @@ import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker.HandLandmarkerOptions
-import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
-import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker.PoseLandmarkerOptions
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -24,21 +22,16 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "mediapipe_hand"
     private var handLandmarker: HandLandmarker? = null
-    private var poseLandmarker: PoseLandmarker? = null
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
     private var argbArray: IntArray? = null
     private var lastHandTimestampMs = 0L
-    private var lastPoseTimestampMs = 0L
     private var lastHandInitAttemptMs = 0L
-    private var lastPoseInitAttemptMs = 0L
     private var initError: String? = null
-    private var poseInitError: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
         setupMediaPipe()
-        setupPoseLandmarker()
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -47,13 +40,6 @@ class MainActivity : FlutterActivity() {
                         result.success("READY")
                     } else {
                         result.success(initError ?: "NOT_INITIALIZED")
-                    }
-                }
-                "checkPoseStatus" -> {
-                    if (poseLandmarker != null) {
-                        result.success("READY")
-                    } else {
-                        result.success(poseInitError ?: "NOT_INITIALIZED")
                     }
                 }
                 "detectHand" -> {
@@ -86,41 +72,6 @@ class MainActivity : FlutterActivity() {
                         result.error("INVALID", "No image planes data", null)
                     }
                 }
-                "detectPoseAndHands" -> {
-                    val now = SystemClock.uptimeMillis()
-                    if (handLandmarker == null && now - lastHandInitAttemptMs > 5000L) {
-                        setupMediaPipe()
-                    }
-                    if (poseLandmarker == null && now - lastPoseInitAttemptMs > 5000L) {
-                        setupPoseLandmarker()
-                    }
-                    if (handLandmarker == null && poseLandmarker == null) {
-                        result.error(
-                            "NOT_INITIALIZED",
-                            initError ?: poseInitError ?: "MediaPipe landmarkers failed to initialize",
-                            null
-                        )
-                        return@setMethodCallHandler
-                    }
-
-                    val planes = call.argument<List<ByteArray>>("planes")
-                    val width = call.argument<Int>("width") ?: 0
-                    val height = call.argument<Int>("height") ?: 0
-                    val isFrontCamera = call.argument<Boolean>("isFrontCamera") ?: true
-
-                    if (planes != null && planes.isNotEmpty() && width > 0 && height > 0) {
-                        backgroundExecutor.execute {
-                            try {
-                                val payload = processPoseAndHands(planes, width, height, isFrontCamera)
-                                runOnUiThread { result.success(payload) }
-                            } catch (e: Exception) {
-                                runOnUiThread { result.error("PROCESS_ERROR", e.message, null) }
-                            }
-                        }
-                    } else {
-                        result.error("INVALID", "No image planes data", null)
-                    }
-                }
                 else -> result.notImplemented()
             }
         }
@@ -145,29 +96,6 @@ class MainActivity : FlutterActivity() {
         } catch (e: Exception) {
             initError = "خطأ تهيئة تتبع اليد: ${e.message}"
             Log.e("HandScanner", "❌ Hand Setup Error: ${e.message}", e)
-        }
-    }
-
-    private fun setupPoseLandmarker() {
-        lastPoseInitAttemptMs = SystemClock.uptimeMillis()
-        try {
-            val baseOptions = resolveBaseOptions("pose_landmarker_lite.task")
-
-            val options = PoseLandmarkerOptions.builder()
-                .setBaseOptions(baseOptions)
-                .setMinPoseDetectionConfidence(0.5f)
-                .setMinPosePresenceConfidence(0.5f)
-                .setMinTrackingConfidence(0.5f)
-                .setNumPoses(1)
-                .setRunningMode(RunningMode.VIDEO)
-                .build()
-
-            poseLandmarker = PoseLandmarker.createFromOptions(context, options)
-            poseInitError = null
-            Log.d("PoseScanner", "✅ MediaPipe PoseLandmarker Initialized Successfully")
-        } catch (e: Exception) {
-            poseInitError = "خطأ تهيئة تتبع الجسم: ${e.message}"
-            Log.e("PoseScanner", "❌ Pose Setup Error: ${e.message}", e)
         }
     }
 
@@ -279,13 +207,6 @@ class MainActivity : FlutterActivity() {
         return timestamp
     }
 
-    private fun nextPoseTimestampMs(): Long {
-        val now = SystemClock.uptimeMillis()
-        val timestamp = if (now <= lastPoseTimestampMs) lastPoseTimestampMs + 1 else now
-        lastPoseTimestampMs = timestamp
-        return timestamp
-    }
-
     private fun detectHandsFromMpImage(mpImage: MPImage): Pair<List<Float>, List<Float>> {
         val landmarker = handLandmarker ?: return Pair(emptyList(), emptyList())
         val result = landmarker.detectForVideo(mpImage, nextHandTimestampMs())
@@ -324,23 +245,6 @@ class MainActivity : FlutterActivity() {
         return Pair(leftPoints, rightPoints)
     }
 
-    private fun detectPoseFromMpImage(mpImage: MPImage): List<Float> {
-        val landmarker = poseLandmarker ?: return emptyList()
-        val result = landmarker.detectForVideo(mpImage, nextPoseTimestampMs())
-        val poses = result.landmarks()
-        if (poses.isEmpty()) {
-            return emptyList()
-        }
-        val pose = poses[0]
-        val points = ArrayList<Float>(pose.size * 3)
-        for (lm in pose) {
-            points.add(lm.x())
-            points.add(lm.y())
-            points.add(lm.z())
-        }
-        return points
-    }
-
     private fun processImage(
         planes: List<ByteArray>,
         width: Int,
@@ -359,35 +263,6 @@ class MainActivity : FlutterActivity() {
             Log.e("HandScanner", "Processing Frame Error: ${e.message}")
         }
         return null
-    }
-
-    private fun processPoseAndHands(
-        planes: List<ByteArray>,
-        width: Int,
-        height: Int,
-        isFrontCamera: Boolean
-    ): Map<String, List<Float>> {
-        val mpImage = decodeToMpImage(planes, width, height, isFrontCamera)
-
-        val (leftPoints, rightPoints) = try {
-            detectHandsFromMpImage(mpImage)
-        } catch (e: Exception) {
-            Log.e("HandScanner", "Processing Hands Error: ${e.message}")
-            Pair(emptyList(), emptyList())
-        }
-
-        val posePoints = try {
-            detectPoseFromMpImage(mpImage)
-        } catch (e: Exception) {
-            Log.e("PoseScanner", "Processing Pose Error: ${e.message}")
-            emptyList()
-        }
-
-        return mapOf(
-            "pose" to posePoints,
-            "leftHand" to leftPoints,
-            "rightHand" to rightPoints
-        )
     }
 
     private fun yuvToRgb(
@@ -426,8 +301,6 @@ class MainActivity : FlutterActivity() {
         backgroundExecutor.shutdown()
         handLandmarker?.close()
         handLandmarker = null
-        poseLandmarker?.close()
-        poseLandmarker = null
         super.onDestroy()
     }
 }

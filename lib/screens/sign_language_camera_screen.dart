@@ -9,8 +9,8 @@ import 'package:flutter_tts/flutter_tts.dart';
 import '../theme/app_colors.dart';
 import '../services/settings_manager.dart';
 import '../services/tts_service.dart';
-import '../services/dynamic_signs/dynamic_gesture_service.dart';
-import '../services/dynamic_signs/dynamic_sign_classifier.dart';
+import '../services/dynamic_translation/dynamic_translation_models.dart';
+import '../services/dynamic_translation/dynamic_translation_service.dart';
 
 enum SignRecognitionMode {
   alphabet,     // Static alphabet recognition (الحروف الثابتة)
@@ -45,8 +45,8 @@ class _SignLanguageCameraScreenState extends State<SignLanguageCameraScreen> {
   // ── Recognition Mode: Alphabet vs Dynamic Words ──
   SignRecognitionMode _recognitionMode = SignRecognitionMode.dynamicWords;
 
-  // ── Dynamic Gesture Service ──
-  late final DynamicGestureService _dynamicService;
+  // ── Dynamic Translation Service ──
+  late final DynamicTranslationService _dynamicService;
   DynamicPredictionResult? _lastDynamicResult;
 
   // Sign detection parameters from Arabic Sign Language Model (Alphabet Mode)
@@ -81,14 +81,19 @@ class _SignLanguageCameraScreenState extends State<SignLanguageCameraScreen> {
     super.initState();
     _settings = widget.settings ?? AppSettings();
 
-    // Initialize Dynamic Gesture Service
-    _dynamicService = DynamicGestureService(
+    // Initialize Dynamic Translation Service
+    _dynamicService = DynamicTranslationService(
       targetWindowFrames: _settings.dynamicWindowFrames,
       triggerMode: _settings.dynamicTriggerMode == 'auto'
           ? DynamicTriggerMode.autoMotion
           : DynamicTriggerMode.manual,
     );
     _dynamicService.onWordRecognized = _handleDynamicWordRecognized;
+    _dynamicService.onError = (message) {
+      if (mounted && _recognitionMode == SignRecognitionMode.dynamicWords) {
+        setState(() => _debugStatus = message);
+      }
+    };
 
     _initAll();
   }
@@ -239,9 +244,9 @@ class _SignLanguageCameraScreenState extends State<SignLanguageCameraScreen> {
       // 1. DYNAMIC WORDS RECOGNITION MODE (Sequence Recognition)
       // ──────────────────────────────────────────────────────────
       if (_recognitionMode == SignRecognitionMode.dynamicWords) {
-        // Combine both hands (or the single hand) into a 256‑dim feature vector.
-        final List<double> frame256 = _dynamicService.combineHands(leftRaw, rightRaw);
-        await _dynamicService.processLandmarkFrame(frame256);
+        final List<double> frameFeatures =
+            _dynamicService.buildFrameFromHands(leftRaw, rightRaw);
+        await _dynamicService.processFeatureFrame(frameFeatures);
         return;
       }
 
@@ -476,29 +481,39 @@ class _SignLanguageCameraScreenState extends State<SignLanguageCameraScreen> {
                 style: TextStyle(fontFamily: 'Cairo', fontSize: 13, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: vocab.map((word) {
-                  return Chip(
-                    backgroundColor: AppColors.primaryDark.withAlpha(12),
-                    side: BorderSide(color: AppColors.accent.withAlpha(60)),
-                    avatar: const CircleAvatar(
-                      backgroundColor: AppColors.accent,
-                      radius: 10,
-                      child: Icon(Icons.check, size: 12, color: Colors.white),
-                    ),
-                    label: Text(
-                      word,
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primaryDark,
+              if (vocab.isEmpty)
+                const Text(
+                  'لم يتم تحميل النموذج الديناميكي الجديد بعد. أضف ملفَي dynamic_model.onnx و model_meta.json داخل assets/ml/ لتفعيل القاموس.',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: vocab.map((word) {
+                    return Chip(
+                      backgroundColor: AppColors.primaryDark.withAlpha(12),
+                      side: BorderSide(color: AppColors.accent.withAlpha(60)),
+                      avatar: const CircleAvatar(
+                        backgroundColor: AppColors.accent,
+                        radius: 10,
+                        child: Icon(Icons.check, size: 12, color: Colors.white),
                       ),
-                    ),
-                  );
-                }).toList(),
-              ),
+                      label: Text(
+                        word,
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
               const SizedBox(height: 16),
             ],
           ),
@@ -931,7 +946,7 @@ class _ModeTab extends StatelessWidget {
 // ── Dynamic Gesture HUD (Heads-Up Display on Camera) ──
 class _DynamicGestureHUD extends StatelessWidget {
   final DynamicGestureState state;
-  final DynamicGestureService service;
+  final DynamicTranslationService service;
   final DynamicPredictionResult? lastResult;
   final ValueChanged<DynamicTriggerMode> onTriggerModeChanged;
 
@@ -1126,6 +1141,13 @@ class _DynamicGestureHUD extends StatelessWidget {
         color = Colors.greenAccent;
         text = lastResult != null ? 'تم: ${lastResult!.label}' : 'تم التعرف';
         icon = Icons.check_circle_rounded;
+        break;
+      case DynamicGestureState.error:
+        color = Colors.orangeAccent;
+        text = service.modelStatus == DynamicModelStatus.modelMissing
+            ? 'بانتظار النموذج الجديد'
+            : 'تعذّر التحليل';
+        icon = Icons.warning_amber_rounded;
         break;
     }
 

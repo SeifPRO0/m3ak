@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../services/app_state.dart';
 import '../theme/app_colors.dart';
 import '../utils/responsive.dart';
@@ -16,6 +17,26 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _checkingUpdates = false;
+  String _appVersion = '...';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAppVersion();
+  }
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted) {
+        setState(() => _appVersion = info.version);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _appVersion = '');
+      }
+    }
+  }
 
   Future<void> _handleCheckForUpdates() async {
     if (_checkingUpdates) return;
@@ -117,7 +138,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             _NavRow(
                               icon: Icons.info_outline_rounded,
                               title: 'عن تطبيق سند',
-                              valueText: '1.0.1',
+                              valueText: _appVersion,
                               onTap: () {},
                             ),
                           ],
