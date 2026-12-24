@@ -47,6 +47,21 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Configure Gradle for CI runner
+        run: |
+          {
+            echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+            echo "org.gradle.parallel=true"
+            echo "org.gradle.workers.max=2"
+            echo "org.gradle.daemon=false"
+            echo "android.useAndroidX=true"
+            echo "android.enableJetifier=false"
+            echo "android.nonTransitiveRClass=false"
+            echo "kotlin.jvm.target.validation.mode=ignore"
+            echo "android.builtInKotlin=false"
+            echo "android.newDsl=false"
+          } > android/gradle.properties
+
       - name: Build release APK
         run: flutter build apk --release
 
