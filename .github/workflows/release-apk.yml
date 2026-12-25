@@ -50,9 +50,9 @@ jobs:
       - name: Configure Gradle for CI runner
         run: |
           {
-            echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
-            echo "org.gradle.parallel=true"
-            echo "org.gradle.workers.max=2"
+            echo "org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+            echo "org.gradle.parallel=false"
+            echo "org.gradle.workers.max=1"
             echo "org.gradle.daemon=false"
             echo "android.useAndroidX=true"
             echo "android.enableJetifier=false"
@@ -63,7 +63,11 @@ jobs:
           } > android/gradle.properties
 
       - name: Build release APK
-        run: flutter build apk --release
+        env:
+          GRADLE_OPTS: "-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8 -Dorg.gradle.daemon=false -Dorg.gradle.parallel=false"
+          DART_VM_OPTIONS: "--old_gen_heap_size=2048"
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: flutter build apk --release --dart-define=GEMINI_API_KEY="$GEMINI_API_KEY"
 
       - name: Publish APK to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')

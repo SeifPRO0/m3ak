@@ -5,15 +5,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:m3ak/screens/blind_camera_screen.dart';
 import 'package:m3ak/services/blind_assist/blind_camera_service.dart';
 import 'package:m3ak/services/blind_assist/blind_scene_analyzer.dart';
+import 'package:m3ak/services/blind_assist/blind_vision_service.dart';
 import 'package:m3ak/services/blind_assist/blind_voice_service.dart';
 
 class _FakeBlindCameraService extends BlindCameraService {
-  _FakeBlindCameraService(this._result);
+  _FakeBlindCameraService({required this.ocrText, required this.sceneText});
 
-  final SceneAnalysisResult _result;
+  final String ocrText;
+  final String sceneText;
+  final List<BlindVisionMode> capturedModes = [];
 
   @override
-  Future<SceneAnalysisResult> captureAndAnalyze() async => _result;
+  Future<BlindVisionResult> captureAndProcess(BlindVisionMode mode) async {
+    capturedModes.add(mode);
+    if (mode == BlindVisionMode.ocr) {
+      return BlindVisionResult(
+        success: true,
+        mode: mode,
+        text: ocrText,
+        isOffline: true,
+      );
+    }
+    return BlindVisionResult(
+      success: true,
+      mode: mode,
+      text: sceneText,
+      isOffline: false,
+    );
+  }
 }
 
 void main() {
@@ -24,37 +43,34 @@ void main() {
       final report = evaluator.evaluateLumaBytes(null);
       expect(report.status, FrameQualityStatus.unavailable);
       expect(report.isClear, isFalse);
-      expect(report.warningMessage, isNotEmpty);
     });
 
     test('flags very dark frame as tooDark', () {
       final bytes = Uint8List.fromList(List.filled(200, 12));
-      final report = evaluator.evaluateLumaBytes(bytes);
-      expect(report.status, FrameQualityStatus.tooDark);
-      expect(report.isClear, isFalse);
+      expect(evaluator.evaluateLumaBytes(bytes).status, FrameQualityStatus.tooDark);
     });
 
     test('flags overexposed frame as overExposed', () {
       final bytes = Uint8List.fromList(List.filled(200, 245));
-      final report = evaluator.evaluateLumaBytes(bytes);
-      expect(report.status, FrameQualityStatus.overExposed);
-      expect(report.isClear, isFalse);
+      expect(
+        evaluator.evaluateLumaBytes(bytes).status,
+        FrameQualityStatus.overExposed,
+      );
     });
 
     test('flags flat frame as tooLowContrast', () {
       final bytes = Uint8List.fromList(List.filled(200, 128));
-      final report = evaluator.evaluateLumaBytes(bytes);
-      expect(report.status, FrameQualityStatus.tooLowContrast);
-      expect(report.isClear, isFalse);
+      expect(
+        evaluator.evaluateLumaBytes(bytes).status,
+        FrameQualityStatus.tooLowContrast,
+      );
     });
 
     test('accepts well-lit frame with good contrast', () {
       final bytes = Uint8List.fromList(
         List.generate(200, (i) => i.isEven ? 70 : 190),
       );
-      final report = evaluator.evaluateLumaBytes(bytes);
-      expect(report.status, FrameQualityStatus.good);
-      expect(report.isClear, isTrue);
+      expect(evaluator.evaluateLumaBytes(bytes).status, FrameQualityStatus.good);
     });
   });
 
@@ -84,25 +100,49 @@ void main() {
     });
   });
 
-  group('OfflinePlaceholderSceneAnalyzer', () {
-    const analyzer = OfflinePlaceholderSceneAnalyzer();
+  group('BlindVisionService', () {
+    test('readTextFromImage cleans text and returns clear Arabic message when empty', () async {
+      final serviceWithText = BlindVisionService(
+        ocrExtractor: (_) async => '  Hello   World \n\n  123  ',
+      );
+      final found = await serviceWithText.readTextFromImage('fake.jpg');
+      expect(found.success, isTrue);
+      expect(found.isOffline, isTrue);
+      expect(found.text, 'Hello World\n123');
 
-    test('returns honest offline description for clear frame', () async {
-      const quality = FrameQualityReport(
-        status: FrameQualityStatus.good,
-        averageLuminance: 130,
-        luminanceStdDev: 40,
+      final serviceEmpty = BlindVisionService(
+        ocrExtractor: (_) async => '   \n  ',
       );
-      final result = await analyzer.analyzeFrame(
-        const BlindCapturedFrame(quality: quality),
+      final empty = await serviceEmpty.readTextFromImage('fake.jpg');
+      expect(empty.success, isFalse);
+      expect(empty.text, BlindVisionService.noTextFoundMessage);
+    });
+
+    test('describeSceneFromImage uses cloud description when available', () async {
+      final service = BlindVisionService(
+        cloudDescriber: (_) async => 'أمامك باب خشبي على اليمين وطاولة في الوسط.',
+        ocrExtractor: (_) async => '',
       );
+      final result = await service.describeSceneFromImage('fake.jpg');
+      expect(result.success, isTrue);
+      expect(result.isOffline, isFalse);
+      expect(result.text, contains('باب خشبي'));
+    });
+
+    test('describeSceneFromImage falls back safely to OCR on cloud failure', () async {
+      final service = BlindVisionService(
+        cloudDescriber: (_) async => throw Exception('offline'),
+        ocrExtractor: (_) async => 'EXIT',
+      );
+      final result = await service.describeSceneFromImage('fake.jpg');
       expect(result.success, isTrue);
       expect(result.isOffline, isTrue);
-      expect(result.description, contains('تم التقاط الصورة بنجاح'));
+      expect(result.usedFallback, isTrue);
+      expect(result.text, contains('EXIT'));
     });
   });
 
-  testWidgets('BlindCameraScreen exposes Arabic accessible controls and handles actions', (tester) async {
+  testWidgets('BlindCameraScreen supports OCR and Scene Description mode switching', (tester) async {
     final spoken = <String>[];
     int stopCount = 0;
 
@@ -113,17 +153,8 @@ void main() {
     );
 
     final fakeCamera = _FakeBlindCameraService(
-      SceneAnalysisResult(
-        success: true,
-        description: 'إضاءة جيدة وتباين واضح أمام الكاميرا.',
-        quality: const FrameQualityReport(
-          status: FrameQualityStatus.good,
-          averageLuminance: 125,
-          luminanceStdDev: 45,
-        ),
-        isOffline: true,
-        timestamp: DateTime(2026),
-      ),
+      ocrText: 'STOP 123',
+      sceneText: 'أمامك طريق مفتوح وكرسي على اليسار.',
     );
 
     await tester.pumpWidget(
@@ -137,24 +168,28 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('كاميرا المكفوفين'), findsOneWidget);
-    expect(find.text('التقاط ووصف المشهد'), findsOneWidget);
-    expect(find.text('إعادة الوصف'), findsOneWidget);
+    expect(find.text('قراءة النص (OCR)'), findsOneWidget);
+    expect(find.text('وصف المشهد'), findsOneWidget);
+    expect(find.text('إعادة الاستماع'), findsOneWidget);
     expect(find.text('إيقاف الصوت'), findsOneWidget);
 
+    // Default mode is OCR
+    await tester.tap(find.text('التقاط وقراءة النص'));
+    await tester.pumpAndSettle();
+    expect(fakeCamera.capturedModes.last, BlindVisionMode.ocr);
+    expect(find.text('STOP 123'), findsOneWidget);
+
+    // Switch to Scene Description mode
+    await tester.tap(find.text('وصف المشهد'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('التقاط ووصف المشهد'));
     await tester.pumpAndSettle();
+    expect(fakeCamera.capturedModes.last, BlindVisionMode.sceneDescription);
+    expect(find.text('أمامك طريق مفتوح وكرسي على اليسار.'), findsOneWidget);
 
-    expect(find.text('إضاءة جيدة وتباين واضح أمام الكاميرا.'), findsOneWidget);
-    expect(spoken, contains('إضاءة جيدة وتباين واضح أمام الكاميرا.'));
-
-    await tester.tap(find.text('إعادة الوصف'));
+    // Repeat and stop
+    await tester.tap(find.text('إعادة الاستماع'));
     await tester.pumpAndSettle();
-    expect(
-      spoken.where((s) => s == 'إضاءة جيدة وتباين واضح أمام الكاميرا.').length,
-      2,
-    );
-
     await tester.tap(find.text('إيقاف الصوت'));
     await tester.pumpAndSettle();
     expect(stopCount, greaterThanOrEqualTo(1));

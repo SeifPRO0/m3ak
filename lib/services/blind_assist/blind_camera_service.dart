@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 
 import 'blind_scene_analyzer.dart';
+import 'blind_vision_service.dart';
 
 /// حالة كاميرا المكفوفين لتمكين الواجهة وTalkBack من قراءتها بوضوح.
 enum BlindCameraState {
@@ -12,17 +15,19 @@ enum BlindCameraState {
   error,
 }
 
-/// خدمة إدارة الكاميرا وفحص جودة الإطار لميزة كاميرا المكفوفين.
-/// تفصل تفاصيل حزمة `camera` عن الواجهة وتقبل حقن [BlindSceneAnalyzer].
+/// خدمة إدارة الكاميرا وفحص جودة الإطار وتشغيل OCR ووصف المشهد لميزة كاميرا المكفوفين.
 class BlindCameraService {
   BlindCameraService({
     BlindSceneAnalyzer? analyzer,
     LocalFrameQualityEvaluator? qualityEvaluator,
+    BlindVisionService? visionService,
   })  : analyzer = analyzer ?? const OfflinePlaceholderSceneAnalyzer(),
-        qualityEvaluator = qualityEvaluator ?? const LocalFrameQualityEvaluator();
+        qualityEvaluator = qualityEvaluator ?? const LocalFrameQualityEvaluator(),
+        visionService = visionService ?? BlindVisionService();
 
   final BlindSceneAnalyzer analyzer;
   final LocalFrameQualityEvaluator qualityEvaluator;
+  final BlindVisionService visionService;
 
   CameraController? _controller;
   Uint8List? _latestLumaPlane;
@@ -108,7 +113,70 @@ class BlindCameraService {
     }
   }
 
-  /// التقاط إطار حالي، تقييم جودته، ثم تمريره إلى [analyzer] للوصف.
+  /// التقاط صورة ثابتة من الكاميرا وتشغيل الوضع المختار (OCR أو وصف المشهد).
+  Future<BlindVisionResult> captureAndProcess(BlindVisionMode mode) async {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) {
+      return BlindVisionResult(
+        success: false,
+        mode: mode,
+        text: 'الكاميرا غير جاهزة بعد. يرجى الانتظار أو إعادة المحاولة.',
+        isOffline: true,
+        errorMessage: 'CAMERA_NOT_READY',
+      );
+    }
+
+    final quality = qualityEvaluator.evaluateLumaBytes(_latestLumaPlane);
+    if (quality.status == FrameQualityStatus.tooDark ||
+        quality.status == FrameQualityStatus.overExposed) {
+      return BlindVisionResult(
+        success: false,
+        mode: mode,
+        text: quality.warningMessage ??
+            'الإضاءة غير مناسبة. عدّل زاوية الكاميرا أو الفلاش وأعد المحاولة.',
+        isOffline: true,
+      );
+    }
+
+    XFile? photo;
+    try {
+      await _stopQualityStream();
+      photo = await controller.takePicture();
+
+      if (mode == BlindVisionMode.ocr) {
+        return await visionService.readTextFromImage(photo.path);
+      } else {
+        return await visionService.describeSceneFromImage(photo.path);
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('BlindCameraService captureAndProcess error: $e');
+      }
+      return BlindVisionResult(
+        success: false,
+        mode: mode,
+        text: 'تعذّر التقاط الصورة أو تحليلها. يرجى المحاولة مرة أخرى.',
+        isOffline: true,
+        errorMessage: 'CAPTURE_ERROR',
+      );
+    } finally {
+      if (photo != null) {
+        try {
+          final file = File(photo.path);
+          if (await file.exists()) {
+            await file.delete();
+          }
+        } catch (_) {
+          // Ignore temporary file cleanup errors.
+        }
+      }
+      if (_controller != null && _controller!.value.isInitialized) {
+        await _startQualityStream(_controller!);
+      }
+    }
+  }
+
+  /// التقاط إطار حالي، تقييم جودته، ثم تمريره إلى [analyzer] للوصف المبدئي.
   Future<SceneAnalysisResult> captureAndAnalyze() async {
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) {
@@ -185,6 +253,7 @@ class BlindCameraService {
     } catch (_) {
       // Ignore disposal errors safely.
     }
+    await visionService.dispose();
   }
 
   String _mapCameraError(String code) {
