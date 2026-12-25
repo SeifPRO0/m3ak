@@ -29,6 +29,17 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Configure Google Services JSON
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "Error: GOOGLE_SERVICES_JSON secret is empty or missing."
+            exit 1
+          fi
+          mkdir -p android/app
+          printf '%s\n' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+
       - name: Configure Android signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
