@@ -1,8 +1,8 @@
 {
-  "build_number": 8,
-  "version_name": "1.1.6",
+  "build_number": 9,
+  "version_name": "1.1.7",
   "apk_url": "https://github.com/SeifPRO0/m3ak/releases/latest/download/app-release.apk",
-  "notes": "تطوير كاميرا المكفوفين لدعم قراءة النصوص (OCR) محلياً بدون إنترنت ووصف المشهد بالعربية عبر Gemini مع بديل آمن عند انقطاع الإنترنت، وتحسين استهلاك الذاكرة أثناء بناء نسخة Release.",
+  "notes": "تقليل حجم ملف التحديث عبر بناء نسخة arm64 لتسهيل التثبيت، مع تنظيف ملف التحديث المؤقت تلقائياً عند فشل الفتح.",
   "force_update": false,
   "model": {
     "version": 1,

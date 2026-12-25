@@ -67,7 +67,7 @@ jobs:
           GRADLE_OPTS: "-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8 -Dorg.gradle.daemon=false -Dorg.gradle.parallel=false"
           DART_VM_OPTIONS: "--old_gen_heap_size=2048"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: flutter build apk --release --dart-define=GEMINI_API_KEY="$GEMINI_API_KEY"
+        run: flutter build apk --release --target-platform android-arm64 --dart-define=GEMINI_API_KEY="$GEMINI_API_KEY"
 
       - name: Publish APK to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')

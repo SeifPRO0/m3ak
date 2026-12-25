@@ -115,7 +115,11 @@ class UpdateService {
       );
     }
 
-    return OpenFilex.open(apkPath, type: _apkMimeType);
+    final result = await OpenFilex.open(apkPath, type: _apkMimeType);
+    if (result.type != ResultType.done) {
+      await _safeDelete(apkFile);
+    }
+    return result;
   }
 
   /// تحديث نموذج ONNX (وملف model_meta.json إن وُجد) في الخلفية بشكل ذري مع تراجع عند الفشل.
