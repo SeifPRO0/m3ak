@@ -1,5 +1,8 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m3ak/screens/blind_camera_screen.dart';
@@ -139,6 +142,66 @@ void main() {
       expect(result.isOffline, isTrue);
       expect(result.usedFallback, isTrue);
       expect(result.text, contains('EXIT'));
+    });
+
+    test('describeSceneFromImage reports missing GEMINI_API_KEY clearly', () async {
+      final service = BlindVisionService(
+        geminiApiKey: '   ',
+        ocrExtractor: (_) async => '',
+      );
+      final result = await service.describeSceneFromImage('fake.jpg');
+      expect(result.success, isFalse);
+      expect(result.isOffline, isTrue);
+      expect(result.usedFallback, isTrue);
+      expect(result.errorMessage, 'MISSING_API_KEY');
+      expect(result.text, contains('GEMINI_API_KEY'));
+    });
+
+    test('describeSceneFromImage distinguishes network and timeout errors', () async {
+      final networkService = BlindVisionService(
+        cloudDescriber: (_) async => throw const SocketException('No host'),
+        ocrExtractor: (_) async => '',
+      );
+      final networkResult = await networkService.describeSceneFromImage('fake.jpg');
+      expect(networkResult.success, isFalse);
+      expect(networkResult.errorMessage, 'NETWORK_ERROR');
+      expect(networkResult.text, contains('انقطاع الإنترنت'));
+
+      final timeoutService = BlindVisionService(
+        cloudDescriber: (_) async => throw TimeoutException('timed out'),
+        ocrExtractor: (_) async => '',
+      );
+      final timeoutResult = await timeoutService.describeSceneFromImage('fake.jpg');
+      expect(timeoutResult.success, isFalse);
+      expect(timeoutResult.errorMessage, 'TIMEOUT');
+      expect(timeoutResult.text, contains('انتهت مهلة الاتصال'));
+    });
+
+    test('describeSceneFromImage reports Gemini HTTP status codes clearly', () async {
+      final reqOptions = RequestOptions(path: 'https://example.com');
+      for (final entry in {
+        400: '400',
+        401: '401',
+        403: '403',
+        429: '429',
+        503: '503',
+      }.entries) {
+        final service = BlindVisionService(
+          cloudDescriber: (_) async => throw DioException(
+            requestOptions: reqOptions,
+            type: DioExceptionType.badResponse,
+            response: Response(
+              requestOptions: reqOptions,
+              statusCode: entry.key,
+            ),
+          ),
+          ocrExtractor: (_) async => '',
+        );
+        final result = await service.describeSceneFromImage('fake.jpg');
+        expect(result.success, isFalse);
+        expect(result.errorMessage, 'HTTP_${entry.key}');
+        expect(result.text, contains(entry.value));
+      }
     });
   });
 

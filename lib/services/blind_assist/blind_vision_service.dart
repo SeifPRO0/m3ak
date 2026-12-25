@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -58,8 +59,16 @@ class BlindVisionService {
 
   static const String noTextFoundMessage =
       'لم يتم العثور على نص واضح، حاول تقريب الكاميرا أو تحسين الإضاءة.';
+  static const String missingApiKeyMessage =
+      'ميزة وصف المشهد غير مفعّلة: لم يتم تمرير مفتاح GEMINI_API_KEY وقت بناء التطبيق.';
+  static const String networkErrorMessage =
+      'تعذّر الاتصال بخدمة وصف المشهد بسبب انقطاع الإنترنت أو فشل الاتصال بالشبكة.';
+  static const String timeoutErrorMessage =
+      'انتهت مهلة الاتصال بخدمة وصف المشهد. حاول مرة أخرى أو استخدم وضع قراءة النص.';
+  static const String emptyCloudResponseMessage =
+      'لم تُرجع خدمة وصف المشهد نتيجة لهذه الصورة. حاول مرة أخرى في إضاءة أوضح.';
   static const String cloudUnavailableMessage =
-      'وصف المشهد السحابي غير متاح حالياً. تأكد من الاتصال بالإنترنت أو استخدم وضع قراءة النص.';
+      'تعذّر وصف المشهد السحابي حالياً بسبب خطأ غير متوقع. يمكنك استخدام وضع قراءة النص.';
 
   final LocalOcrExtractor? _ocrExtractor;
   final CloudSceneDescriber? _cloudDescriber;
@@ -134,47 +143,57 @@ class BlindVisionService {
     }
 
     // 1) محاولة الوصف السحابي (عبر callback محقون أو مفتاح بيئة آمن --dart-define).
-    try {
-      String? cloudDescription;
-      if (_cloudDescriber != null) {
-        cloudDescription = await _cloudDescriber(imagePath);
-      } else if (_geminiApiKey.trim().isNotEmpty) {
-        cloudDescription = await _describeWithGemini(imagePath);
-      }
+    String failureMessage = emptyCloudResponseMessage;
+    String failureCode = 'EMPTY_CLOUD_RESPONSE';
 
-      final cleanedCloud = _cleanText(cloudDescription ?? '');
-      if (cleanedCloud.isNotEmpty) {
-        return BlindVisionResult(
-          success: true,
-          mode: BlindVisionMode.sceneDescription,
-          text: cleanedCloud,
-          isOffline: false,
-        );
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('BlindVisionService cloud scene error: $e');
+    if (_cloudDescriber == null && _geminiApiKey.trim().isEmpty) {
+      failureMessage = missingApiKeyMessage;
+      failureCode = 'MISSING_API_KEY';
+    } else {
+      try {
+        final String? cloudDescription = _cloudDescriber != null
+            ? await _cloudDescriber(imagePath)
+            : await _describeWithGemini(imagePath);
+
+        final cleanedCloud = _cleanText(cloudDescription ?? '');
+        if (cleanedCloud.isNotEmpty) {
+          return BlindVisionResult(
+            success: true,
+            mode: BlindVisionMode.sceneDescription,
+            text: cleanedCloud,
+            isOffline: false,
+          );
+        }
+      } catch (e) {
+        final mapped = _mapCloudError(e);
+        failureMessage = mapped.message;
+        failureCode = mapped.code;
+        if (kDebugMode) {
+          debugPrint('BlindVisionService cloud scene error ($failureCode): $e');
+        }
       }
     }
 
-    // 2) Fallback آمن دون اتصال: محاولة قراءة أي نص واضح في الصورة أو تنبيه المستخدم بوضوح.
+    // 2) Fallback آمن دون اتصال: محاولة قراءة أي نص واضح في الصورة مع توضيح السبب الحقيقي.
     final ocrFallback = await readTextFromImage(imagePath);
     if (ocrFallback.success) {
       return BlindVisionResult(
         success: true,
         mode: BlindVisionMode.sceneDescription,
-        text: 'وصف المشهد السحابي غير متاح حالياً. النص الظاهر في الصورة هو: ${ocrFallback.text}',
+        text: '$failureMessage النص الظاهر في الصورة هو: ${ocrFallback.text}',
         isOffline: true,
         usedFallback: true,
+        errorMessage: failureCode,
       );
     }
 
-    return const BlindVisionResult(
+    return BlindVisionResult(
       success: false,
       mode: BlindVisionMode.sceneDescription,
-      text: cloudUnavailableMessage,
+      text: failureMessage,
       isOffline: true,
       usedFallback: true,
+      errorMessage: failureCode,
     );
   }
 
@@ -229,6 +248,111 @@ class BlindVisionService {
       }
     }
     return null;
+  }
+
+  ({String code, String message}) _mapCloudError(Object error) {
+    if (error is TimeoutException) {
+      return (code: 'TIMEOUT', message: timeoutErrorMessage);
+    }
+
+    if (error is SocketException || error is HttpException) {
+      return (code: 'NETWORK_ERROR', message: networkErrorMessage);
+    }
+
+    if (error is DioException) {
+      switch (error.type) {
+        case DioExceptionType.connectionTimeout:
+        case DioExceptionType.sendTimeout:
+        case DioExceptionType.receiveTimeout:
+        case DioExceptionType.transformTimeout:
+          return (code: 'TIMEOUT', message: timeoutErrorMessage);
+        case DioExceptionType.connectionError:
+          return (code: 'NETWORK_ERROR', message: networkErrorMessage);
+        case DioExceptionType.badResponse:
+          return _mapHttpStatusError(error.response?.statusCode);
+        case DioExceptionType.cancel:
+          return (
+            code: 'REQUEST_CANCELLED',
+            message: 'تم إلغاء طلب وصف المشهد قبل اكتماله.',
+          );
+        case DioExceptionType.badCertificate:
+          return (
+            code: 'SSL_ERROR',
+            message: 'تعذّر التحقق من شهادة الأمان عند الاتصال بخدمة وصف المشهد.',
+          );
+        case DioExceptionType.unknown:
+          final inner = error.error;
+          if (inner is SocketException ||
+              inner is HttpException ||
+              inner.toString().contains('ClientException')) {
+            return (code: 'NETWORK_ERROR', message: networkErrorMessage);
+          }
+          if (inner is TimeoutException) {
+            return (code: 'TIMEOUT', message: timeoutErrorMessage);
+          }
+          return (code: 'CLOUD_UNKNOWN', message: cloudUnavailableMessage);
+      }
+    }
+
+    if (error.toString().contains('ClientException')) {
+      return (code: 'NETWORK_ERROR', message: networkErrorMessage);
+    }
+
+    return (code: 'CLOUD_UNKNOWN', message: cloudUnavailableMessage);
+  }
+
+  ({String code, String message}) _mapHttpStatusError(int? statusCode) {
+    if (statusCode == null) {
+      return (
+        code: 'HTTP_ERROR',
+        message: 'فشل الاتصال بخدمة Gemini بسبب استجابة غير مكتملة من الخادم.',
+      );
+    }
+
+    switch (statusCode) {
+      case 400:
+        return (
+          code: 'HTTP_400',
+          message:
+              'خطأ من خدمة Gemini (400): الطلب غير صالح أو مفتاح API غير صحيح.',
+        );
+      case 401:
+        return (
+          code: 'HTTP_401',
+          message:
+              'خطأ من خدمة Gemini (401): غير مصرح، تحقّق من صلاحية مفتاح API.',
+        );
+      case 403:
+        return (
+          code: 'HTTP_403',
+          message:
+              'خطأ من خدمة Gemini (403): تم رفض الوصول، تحقّق من صلاحية المفتاح وقيود الحزمة أو SHA أو تفعيل الـ API.',
+        );
+      case 404:
+        return (
+          code: 'HTTP_404',
+          message:
+              'خطأ من خدمة Gemini (404): النموذج أو عنوان الخدمة غير متاح حالياً.',
+        );
+      case 429:
+        return (
+          code: 'HTTP_429',
+          message:
+              'خطأ من خدمة Gemini (429): تم تجاوز الحد المسموح للاستخدام (Quota). حاول لاحقاً.',
+        );
+      default:
+        if (statusCode >= 500) {
+          return (
+            code: 'HTTP_$statusCode',
+            message:
+                'خطأ من خادم Gemini ($statusCode): الخدمة تواجه مشكلة مؤقتة. حاول مرة أخرى لاحقاً.',
+          );
+        }
+        return (
+          code: 'HTTP_$statusCode',
+          message: 'خطأ من خدمة Gemini ($statusCode): تعذّر إكمال وصف المشهد.',
+        );
+    }
   }
 
   String _cleanText(String raw) {

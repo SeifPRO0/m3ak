@@ -48,3 +48,6 @@ app.*.map.json
 .widget_preview/
 android/app/build/
 android/.gradle/
+
+# Firebase / secrets
+android/app/google-services.json
