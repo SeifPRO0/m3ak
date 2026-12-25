@@ -1,8 +1,8 @@
 {
-  "build_number": 7,
-  "version_name": "1.1.5",
+  "build_number": 8,
+  "version_name": "1.1.6",
   "apk_url": "https://github.com/SeifPRO0/m3ak/releases/latest/download/app-release.apk",
-  "notes": "إضافة النسخة الأولية من كاميرا المكفوفين (Blind Camera Assist) بواجهة عالية التباين ودعم كامل لـ TalkBack، وتحديث أيقونة التطبيق وتغيير اسمه إلى SANAD.",
+  "notes": "تطوير كاميرا المكفوفين لدعم قراءة النصوص (OCR) محلياً بدون إنترنت ووصف المشهد بالعربية عبر Gemini مع بديل آمن عند انقطاع الإنترنت، وتحسين استهلاك الذاكرة أثناء بناء نسخة Release.",
   "force_update": false,
   "model": {
     "version": 1,
